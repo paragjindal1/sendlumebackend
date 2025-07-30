@@ -1,3 +1,4 @@
+import { SendOtpEmail, SendWelcomeEmail } from "../lib/email.js";
 import { generateToken } from "../lib/utils.js";
 import User from "../models/userModel.js";
 import bcrypt from "bcrypt";
@@ -30,18 +31,15 @@ export const signup = async (req, res) => {
       password: hashedPassword,
       verificationCode,
     });
-    if (newUser) {
-      generateToken(newUser._id, res);
-      await newUser.save();
-      res.status(200).json({
-        _id: newUser._id,
-        username: newUser.username,
-        email: newUser.email,
-        isVerified: newUser.isVerified,
-      });
-    } else {
-      res.status(400).json({ message: "Invalid User data" });
-    }
+    await newUser.save();
+    await SendOtpEmail(email, verificationCode);
+    generateToken(newUser._id, res);
+    res.status(200).json({
+      _id: newUser._id,
+      username: newUser.username,
+      email: newUser.email,
+      isVerified: newUser.isVerified,
+    });
   } catch (error) {
     console.log("Error Signup Controller", error.message);
     res.status(500).json({ message: "Server Error" });
@@ -89,5 +87,41 @@ export const check = (req, res) => {
   } catch (error) {
     console.log("Error in check controller", error.message);
     res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+export const verifyOtp = async (req, res) => {
+  try {
+    const userId = req.user?._id;
+    const { otp } = req.body;
+
+    if (!userId || !otp) {
+      return res.status(400).json({ message: "OTP is required" });
+    }
+
+    const user = await User.findById(userId).select("-password -__v");
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ message: "User is already verified" });
+    }
+
+    if (user.verificationCode !== otp) {
+      return res.status(400).json({ message: "Invalid OTP" });
+    }
+
+    await User.updateOne(
+      { _id: userId },
+      { $set: { isVerified: true }, $unset: { verificationCode: 1 } }
+    );
+
+    await SendWelcomeEmail(user.email, user.username);
+    res.status(200).json({ message: "OTP verified successfully" });
+  } catch (error) {
+    console.error("Error verifying OTP:", error.message);
+    res.status(500).json({ message: "Server error" });
   }
 };
