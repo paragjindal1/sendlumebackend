@@ -18,7 +18,6 @@ const allowOrigins = [
   "http://localhost:3000",
   "https://sendlume.netlify.app",
   "https://sendlumebackend.vercel.app",
-  // "https://sendlumebackend.vercel.app/",
 ];
 app.use(
   cors({
