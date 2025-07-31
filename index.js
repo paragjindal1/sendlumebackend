@@ -14,7 +14,7 @@ const PORT = process.env.PORT;
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-const allowOrigins = ["http://localhost:3000", "https://sendlume.netlify.app/"];
+const allowOrigins = ["http://localhost:3000", "https://sendlume.netlify.app"];
 app.use(
   cors({
     origin: function (origin, callback) {
