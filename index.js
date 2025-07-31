@@ -14,14 +14,14 @@ const PORT = process.env.PORT;
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-const allowOrigins = [
-  "http://localhost:3000",
-  "https://sendlume.netlify.app",
-  "https://sendlumebackend.vercel.app",
-];
-app.use(
+app.options(
+  "*",
   cors({
     origin: function (origin, callback) {
+      const allowOrigins = [
+        "http://localhost:3000",
+        "https://sendlume.netlify.app",
+      ];
       if (!origin || allowOrigins.includes(origin)) {
         callback(null, true);
       } else {
@@ -31,6 +31,7 @@ app.use(
     credentials: true,
   })
 );
+
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
 
