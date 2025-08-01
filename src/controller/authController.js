@@ -1,5 +1,5 @@
 import { SendOtpEmail, SendWelcomeEmail } from "../lib/email.js";
-import { generateToken } from "../lib/utils.js";
+import { generateOtp, generateToken } from "../lib/utils.js";
 import User from "../models/userModel.js";
 import bcrypt from "bcrypt";
 import { ConnectDB } from "../lib/db.js";
@@ -34,9 +34,7 @@ export const signup = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
-    const verificationCode = Math.floor(
-      100000 + Math.random() * 900000
-    ).toString();
+    const verificationCode = generateOtp()
 
     const newUser = new User({
       username,
@@ -139,15 +137,52 @@ export const verifyOtp = async (req, res) => {
       return res.status(400).json({ message: "Invalid OTP" });
     }
 
-    await User.updateOne(
-      { _id: userId },
-      { $set: { isVerified: true }, $unset: { verificationCode: 1 } }
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { $set: { isVerified: true }, $unset: { verificationCode: 1 } },
+      { new: true, select: "-password -__v" }
     );
 
-    await SendWelcomeEmail(user.email, user.username);
-    res.status(200).json({ message: "OTP verified successfully" });
+    await SendWelcomeEmail(updatedUser.email, updatedUser.username);
+
+    res.status(200).json({
+      success: true,
+      message: "OTP verified successfully",
+      user: updatedUser,
+    });
   } catch (error) {
     console.error("Error verifying OTP:", error.message);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+export const resendOtp = async (req, res) => {
+  try {
+    const userId = req.user?._id;
+
+    if (!userId) {
+      return res.status(400).json({ message: "User ID missing from token" });
+    }
+
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ message: "User is already verified" });
+    }
+
+    const newOtp = generateOtp(); 
+    user.verificationCode = newOtp;
+    await user.save();
+
+    await SendOtpEmail(user.email, newOtp); 
+
+    res.status(200).json({ message: "OTP resent successfully" });
+  } catch (error) {
+    console.error("Error resending OTP:", error.message);
     res.status(500).json({ message: "Server error" });
   }
 };
