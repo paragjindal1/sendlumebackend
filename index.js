@@ -4,6 +4,7 @@ import { ConnectDB } from "./src/lib/db.js";
 import cookieParser from "cookie-parser";
 import authRoutes from "./src/routes/authRoutes.js";
 import emailRoutes from "./src/routes/emailRoutes.js";
+import waitListRoutes from './src/routes/waitListRoute.js'
 import cors from "cors";
 
 dotenv.config();
@@ -16,7 +17,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 const allowedOrigins = [
   "http://localhost:3000",
-  "https://sendlume.netlify.app",
+  "https://sendlume.iamsuraj.me"
 ];
 
 app.use(
@@ -32,6 +33,7 @@ app.use(
   })
 );
 
+app.use("/api/waitlist", waitListRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
 

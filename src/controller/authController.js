@@ -2,6 +2,7 @@ import { SendOtpEmail, SendWelcomeEmail } from "../lib/email.js";
 import { generateOtp, generateToken } from "../lib/utils.js";
 import User from "../models/userModel.js";
 import bcrypt from "bcrypt";
+import { Waitlist } from "../models/waitList.js";
 
 export const signup = async (req, res) => {
   const { username, email, password } = req.body;
@@ -10,6 +11,11 @@ export const signup = async (req, res) => {
       return res
         .status(400)
         .json({ message: "Password must be at least 6 characters" });
+    }
+    const waitListed = await Waitlist.findOne({ email });
+
+    if(!waitListed || waitListed.access !== true){
+      return res.status(403).json({message: "You must be on the waitlist with access granted to sign up."})
     }
 
     const user = await User.findOne({ email });
