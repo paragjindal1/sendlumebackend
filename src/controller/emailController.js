@@ -9,17 +9,17 @@ export const addEmails = async (req, res) => {
   }
 
   try {
-    const processedEmails = emails.map((email) => ({
-      ...email,
+    const newEmailList = new EmailList({
       userId,
-    }));
+      emails,
+    });
 
-    const newEmailList = new EmailList({ emails: processedEmails });
     await newEmailList.save();
 
-    res
-      .status(201)
-      .json({ message: "Emails added successfully", data: newEmailList });
+    res.status(201).json({
+      message: "Emails added successfully",
+      data: newEmailList,
+    });
   } catch (error) {
     console.error("Error adding emails:", error.message);
     res.status(500).json({ message: "Server Error" });
@@ -30,19 +30,20 @@ export const getEmails = async (req, res) => {
   const userId = req.user._id;
 
   try {
-    const userEmails = await EmailList.find({
-      "emails.userId": userId,
-    });
+    const userEmailLists = await EmailList.find({ userId });
 
-    if (!userEmails || userEmails.length === 0) {
-      return res.status(404).json({ message: "No emails found for this user." });
+    if (!userEmailLists || userEmailLists.length === 0) {
+      return res
+        .status(404)
+        .json({ message: "No emails found for this user." });
     }
 
-    const filteredEmails = userEmails
-      .map(entry => entry.emails.filter(e => e.userId.toString() === userId.toString()))
+    // Flatten all emails from multiple documents
+    const allEmails = userEmailLists
+      .map((doc) => doc.emails)
       .flat();
 
-    res.status(200).json({ emails: filteredEmails });
+    res.status(200).json({ emails: allEmails });
   } catch (error) {
     console.error("Error fetching emails:", error.message);
     res.status(500).json({ message: "Server Error" });
