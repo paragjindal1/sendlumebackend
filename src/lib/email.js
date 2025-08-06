@@ -86,3 +86,58 @@ export const SendWelcomeEmail = async (recipientEmail, firstName) => {
     console.error("Error sending welcome email:", error);
   }
 };
+
+export const SendWaitlistAcceptedEmail = async (recipientEmail, firstName) => {
+  try {
+    const emailHTML = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; background: #ffffff; color: #000; border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);">
+        <h2>Hi ${firstName},</h2>
+
+        <p>🎉 <strong>Welcome to SendLumeAI - You're In!</strong></p>
+
+        <p>Congratulations! You've been selected from our waitlist to join the <strong>SendLumeAI</strong> beta.</p>
+
+        <p>Your account is now active and ready to use. Here's what you can do:</p>
+        <ul>
+          <li>✓ Create and manage email campaigns</li>
+          <li>✓ Build and segment your contact lists</li>
+          <li>✓ Access to premium features during beta</li>
+        </ul>
+
+        <p style="margin-top: 20px;">
+          🚀 <a href="https://sendlumeai.com/signup" style="color: #2193b0; font-weight: bold;">Get Started Now</a>
+        </p>
+
+        <p>Create your account and start using SendLumeAI today!</p>
+
+        <h4>What’s Next?</h4>
+        <ul>
+          <li>• Complete your profile setup</li>
+          <li>• Import your first contact list</li>
+          <li>• Create your first campaign using AI-personalized emails</li>
+        </ul>
+
+        <p>If you have any issues, just reply to this email — we're here to help!</p>
+
+        <p>Thank you for being part of our journey!</p>
+        <p>— The SendLumeAI Team</p>
+
+        <hr style="margin: 30px 0;" />
+        <footer style="font-size: 12px; color: #555;">
+          <p>Follow us: <a href="#">Twitter</a> | <a href="#">LinkedIn</a></p>
+          <p>© 2025 SendLumeAI. All rights reserved.</p>
+          <p>This email was sent to ${recipientEmail}.</p>
+        </footer>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: `"SendLumeAI" <${process.env.NODE_EMAIL}>`,
+      to: recipientEmail,
+      subject: `🎉 Welcome to SendLumeAI - You're In!`,
+      html: emailHTML,
+    });
+  } catch (error) {
+    console.error("Error sending waitlist acceptance email:", error);
+  }
+};
