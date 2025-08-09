@@ -31,27 +31,37 @@ export const addWaitListEmail = async (req, res) => {
 
 export const giveAccess = async (req, res) => {
   try {
-    const { email, fullName } = req.body;
+    const { id } = req.body;
 
-    if (!email || !fullName) {
-      return res.status(400).json({ message: "Email and full name are required." });
+    if (!id) {
+      return res.status(400).json({ message: "User ID is required." });
     }
 
-    let user = await Waitlist.findOne({ email });
+    const user = await Waitlist.findById(id);
 
     if (!user) {
-      user = await Waitlist.create({ email, fullName, access: true });
-    } else {
-      user.access = true;
-      await user.save();
+      return res.status(404).json({ message: "User not found." });
     }
 
-    await SendWaitlistAcceptedEmail(email, fullName);
+    user.access = true;
+    await user.save();
 
-    return res.status(200).json({ message: "Access granted and email sent.", email });
+    await SendWaitlistAcceptedEmail(user.email, user.fullName);
+
+    return res
+      .status(200)
+      .json({ message: "Access granted and email sent.", email: user.email });
   } catch (err) {
     console.error("Error in giveAccess:", err.message);
     return res.status(500).json({ message: "Server error." });
   }
 };
 
+export const getAllWaitListEmail = async (req, res) => {
+  try {
+    const emails = await Waitlist.find(); // Get all entries
+    res.status(200).json({ success: true, emails });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Server Error" });
+  }
+};
