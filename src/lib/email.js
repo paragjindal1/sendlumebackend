@@ -42,7 +42,7 @@ export const SendOtpEmail = async (recipientEmail, otpCode) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLume" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
       subject: `${otpCode} is your SendLume code`,
       html: emailHTML,
@@ -79,7 +79,7 @@ export const SendWelcomeEmail = async (recipientEmail, firstName) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLume" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
       subject: `🎉 Congratulations! You're in!`,
       html: emailHTML,
@@ -134,7 +134,7 @@ export const SendWaitlistAcceptedEmail = async (recipientEmail, firstName) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLumeAI" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
       subject: `🎉 Welcome to SendLumeAI - You're In!`,
       html: emailHTML,
