@@ -17,7 +17,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 const allowedOrigins = [
   "http://localhost:3000",
-  "https://sendlume.iamsuraj.me"
+  "https://sendlume.com",
+  "https://www.sendlume.com"
 ];
 
 app.use(
