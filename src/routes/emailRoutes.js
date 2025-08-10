@@ -1,11 +1,18 @@
 import express from "express";
-import { addEmails, deleteEmails, getEmails } from "../controller/emailController.js";
+import {
+  deleteEmailList,
+  getAllEmailLists,
+  getEmailListById,
+  sendCampaignToList,
+  uploadEmailList,
+} from "../controller/emailController.js";
 import { protectedRoutes } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
-
-router.post("/add", protectedRoutes, addEmails);
-router.get("/all", protectedRoutes, getEmails);
-router.delete("/delete", protectedRoutes, deleteEmails);
+router.post("/upload", protectedRoutes, uploadEmailList); // Create or update a list
+router.get("/", protectedRoutes, getAllEmailLists); // Get all lists
+router.get("/:listId", protectedRoutes, getEmailListById); // Get one list
+router.delete("/:listId", protectedRoutes, deleteEmailList); // Delete a list
+router.post("/send-campaign", protectedRoutes, sendCampaignToList); // Send to list
 
 export default router;

@@ -1,12 +1,11 @@
-import mongoose from "mongoose";
-import EmailList from "../models/emailListModel.js";
+import { EmailList, Campaign } from "../models/emailListModel.js";
 
-export const addEmails = async (req, res) => {
+export const uploadEmailList = async (req, res) => {
   const userId = req.user._id;
-  const { emails } = req.body;
+  const { listName, description, emails } = req.body;
 
-  if (!userId || !emails || !Array.isArray(emails)) {
-    return res.status(400).json({ message: "Invalid data format." });
+  if (!listName || !emails || !Array.isArray(emails)) {
+    return res.status(400).json({ message: "List name and emails are required." });
   }
 
   if (emails.length === 0) {
@@ -14,10 +13,8 @@ export const addEmails = async (req, res) => {
   }
 
   try {
-    const validContacts = emails.filter(contact => 
-      contact.email && 
-      contact.firstName && 
-      contact.lastName
+    const validContacts = emails.filter(
+      (c) => c.email && c.firstName && c.lastName
     );
 
     if (validContacts.length === 0) {
@@ -28,137 +25,136 @@ export const addEmails = async (req, res) => {
       email: contact.email.toLowerCase().trim(),
       firstName: contact.firstName.trim(),
       lastName: contact.lastName.trim(),
-      phone: contact.phone ? contact.phone.trim() : null,
+      phoneNumber: contact.phoneNumber?.trim() || null,
     }));
 
-    let emailList = await EmailList.findOne({ userId });
+    let emailList = await EmailList.findOne({ userId, name: listName });
+
+    let newContacts = [];
 
     if (emailList) {
-      const existingEmails = new Set(emailList.emails.map(e => e.email.toLowerCase()));
-      
-      const newContacts = processedContacts.filter(contact => 
-        !existingEmails.has(contact.email)
+      const existingEmails = new Set(
+        emailList.emails.map((e) => e.email.toLowerCase())
       );
 
-      if (newContacts.length === 0) {
-        return res.status(400).json({ 
-          message: "All provided contacts already exist in your list.",
-          data: {
-            totalProvided: emails.length,
-            totalNew: 0,
-            totalExisting: processedContacts.length,
-            totalInList: emailList.emails.length
-          }
-        });
+      newContacts = processedContacts.filter(
+        (contact) => !existingEmails.has(contact.email)
+      );
+
+      if (newContacts.length > 0) {
+        emailList.emails.push(...newContacts);
+        if (description) emailList.description = description;
+        await emailList.save();
       }
-
-      emailList.emails.push(...newContacts);
-      await emailList.save();
-
-      return res.status(200).json({
-        message: `Successfully added ${newContacts.length} new contacts to your existing list`,
-        data: {
-          id: emailList._id,
-          totalProvided: emails.length,
-          totalNew: newContacts.length,
-          totalSkipped: processedContacts.length - newContacts.length,
-          totalInList: emailList.emails.length
-        }
-      });
-
     } else {
-      const newEmailList = new EmailList({
+      emailList = new EmailList({
+        userId,
+        name: listName,
+        description,
         emails: processedContacts,
-        userId
       });
-
-      await newEmailList.save();
-
-      return res.status(201).json({
-        message: `Successfully created new contact list with ${processedContacts.length} contacts`,
-        data: {
-          id: newEmailList._id,
-          totalProvided: emails.length,
-          totalNew: processedContacts.length,
-          totalSkipped: emails.length - processedContacts.length,
-          totalInList: processedContacts.length
-        }
-      });
+      await emailList.save();
+      newContacts = processedContacts;
     }
-
-  } catch (error) {
-    console.error("Error adding contacts:", error.message);
-
-    if (error.code === 11000) {
-      return res.status(409).json({ 
-        message: "Some contacts already exist with the provided email addresses." 
-      });
-    }
-
-    return res.status(500).json({ message: "Server Error while processing contacts" });
-  }
-};
-
-export const getEmails = async (req, res) => {
-  const userId = req.user._id;
-
-  try {
-    const userEmailLists = await EmailList.find({ userId });
-
-    if (!userEmailLists || userEmailLists.length === 0) {
-      return res
-        .status(404)
-        .json({ message: "No emails found for this user." });
-    }
-
-    // Flatten all emails from multiple documents
-    const allEmails = userEmailLists.map((doc) => doc.emails).flat();
-
-    res.status(200).json({ emails: allEmails });
-  } catch (error) {
-    console.error("Error fetching emails:", error.message);
-    res.status(500).json({ message: "Server Error" });
-  }
-};
-
-export const deleteEmails = async (req, res) => {
-  const userId = req.user._id;
-  const { ids } = req.body;
-
-  if (!Array.isArray(ids) || ids.length === 0) {
-    return res.status(400).json({ message: "No email IDs provided." });
-  }
-
-  try {
-    const objectIds = ids.map(id => new mongoose.Types.ObjectId(id));
-
-    const emailList = await EmailList.findOne({ userId });
-
-    if (!emailList) {
-      return res.status(404).json({ message: "Email list not found for user." });
-    }
-
-    const originalCount = emailList.emails.length;
-
-    emailList.emails = emailList.emails.filter(
-      email => !objectIds.some(id => id.equals(email._id))
-    );
-
-    const deletedCount = originalCount - emailList.emails.length;
-
-    if (deletedCount === 0) {
-      return res.status(400).json({ message: "No matching emails found to delete." });
-    }
-
-    await emailList.save();
 
     res.status(200).json({
-      message: `${deletedCount} contact(s) deleted successfully.`,
-      deletedCount,
+      message: "Email list saved successfully.",
+      data: {
+        listId: emailList._id,
+        listName: emailList.name,
+        totalProvided: emails.length,
+        totalNew: newContacts.length,
+        totalInList: emailList.emails.length,
+      },
+    });
+  } catch (error) {
+    console.error("Error uploading email list:", error);
+    res.status(500).json({ message: "Server error while saving email list." });
+  }
+};
+
+export const getAllEmailLists = async (req, res) => {
+  const userId = req.user._id;
+
+  try {
+    const lists = await EmailList.find({ userId }).select("name description emails createdAt updatedAt");
+    res.status(200).json(lists);
+  } catch (error) {
+    console.error("Error fetching email lists:", error);
+    res.status(500).json({ message: "Server error while fetching lists." });
+  }
+};
+
+export const getEmailListById = async (req, res) => {
+  const userId = req.user._id;
+  const { listId } = req.params;
+
+  try {
+    const list = await EmailList.findOne({ _id: listId, userId });
+
+    if (!list) {
+      return res.status(404).json({ message: "List not found." });
+    }
+
+    res.status(200).json(list);
+  } catch (error) {
+    console.error("Error fetching email list:", error);
+    res.status(500).json({ message: "Server error while fetching list." });
+  }
+};
+
+export const deleteEmailList = async (req, res) => {
+  const userId = req.user._id;
+  const { listId } = req.params;
+
+  try {
+    const deleted = await EmailList.findOneAndDelete({ _id: listId, userId });
+
+    if (!deleted) {
+      return res.status(404).json({ message: "List not found or already deleted." });
+    }
+
+    res.status(200).json({ message: "Email list deleted successfully." });
+  } catch (error) {
+    console.error("Error deleting email list:", error);
+    res.status(500).json({ message: "Server error while deleting list." });
+  }
+};
+
+export const sendCampaignToList = async (req, res) => {
+  const userId = req.user._id;
+  const { listId, subject, content, scheduledAt } = req.body;
+
+  if (!listId || !subject || !content) {
+    return res.status(400).json({ message: "List ID, subject, and content are required." });
+  }
+
+  try {
+    const list = await EmailList.findOne({ _id: listId, userId });
+
+    if (!list) {
+      return res.status(404).json({ message: "Email list not found." });
+    }
+
+    const campaign = new Campaign({
+      userId,
+      listId,
+      subject,
+      content,
+      scheduledAt,
+      status: scheduledAt ? "Scheduled" : "Draft",
     });
 
+    await campaign.save();
+
+    res.status(200).json({ message: "Campaign saved successfully.", campaignId: campaign._id });
+
+    if (!scheduledAt) {
+      console.log(`Sending email to ${list.emails.length} contacts from list: ${list.name}`);
+      // TODO: integrate with email provider like SendGrid/Mailgun
+    }
   } catch (error) {
-    console.error("Error deleting contacts:", error);
-    res.status(500).json({ message: "Server error while deleting contacts." });
+    console.error("Error sending campaign:", error);
+    res.status(500).json({ message: "Server error while sending campaign." });
   }
 };
