@@ -18,7 +18,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 const allowedOrigins = [
   "http://localhost:3000",
-  "https://sendlume.iamsuraj.me",
+  "https://sendlume.com",
+  "https://www.sendlume.com"
 ];
 
 app.use(
@@ -34,9 +35,6 @@ app.use(
   })
 );
 
-app.get("/keepAlive", (req, res) => {
-  res.status(200).json(null);
-});
 app.use("/api/waitlist", waitListRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);

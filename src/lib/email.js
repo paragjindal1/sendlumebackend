@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
+import { getLogoHTML } from "./logoComponent.js";
 
 dotenv.config();
 
@@ -41,7 +42,7 @@ export const SendOtpEmail = async (recipientEmail, otpCode) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLume" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
       subject: `${otpCode} is your SendLume code`,
       html: emailHTML,
@@ -55,15 +56,16 @@ export const SendWelcomeEmail = async (recipientEmail, firstName) => {
   try {
     const emailHTML = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; background: #ffffff; color: #000; border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);">
+        ${getLogoHTML()}
         <h2>Hi ${firstName},</h2>
-        <p>I wanted to extend a personal welcome to the <strong>SendLume</strong> community.</p>
-        <p>I created this platform to be the email outreach tool I always wanted: simple, powerful, and free from expensive monthly subscriptions. It's designed to help you connect with your audience, without the usual complexity.</p>
-        <p>You can get started on your first campaign right away.</p>
-        <p><a href="https://sendlume.app/dashboard" style="color: #2193b0; font-weight: bold;">[Go to Your Dashboard]</a></p>
-
-        <p>If you have any questions or feedback, just reply directly to this email—I read every one.</p>
         
-        <p>Best,<br><strong>Suraj</strong><br>Founder, SendLume</p>
+        <p>🎉 <strong>Congratulations! You're in!</strong></p>
+        
+        <p>We'll notify you when we roll out early beta access.</p>
+        
+        <p>Thank you for using SendLume!</p>
+        
+        <p>Best regards,<br><strong>Suraj</strong><br>Founder of SendLume</p>
 
         <hr style="margin: 30px 0;" />
         <footer style="font-size: 12px; color: #555;">
@@ -77,9 +79,9 @@ export const SendWelcomeEmail = async (recipientEmail, firstName) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLume" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
-      subject: `A warm welcome to SendLume`,
+      subject: `🎉 Congratulations! You're in!`,
       html: emailHTML,
     });
   } catch (error) {
@@ -132,7 +134,7 @@ export const SendWaitlistAcceptedEmail = async (recipientEmail, firstName) => {
     `;
 
     await transporter.sendMail({
-      from: `"SendLumeAI" <${process.env.NODE_EMAIL}>`,
+      from: `"Suraj From SendLume" <${process.env.NODE_EMAIL}>`,
       to: recipientEmail,
       subject: `🎉 Welcome to SendLumeAI - You're In!`,
       html: emailHTML,
