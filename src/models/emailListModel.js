@@ -1,54 +1,40 @@
 import mongoose from "mongoose";
 
-const emailInfoSchema = new mongoose.Schema({
-  firstName: { type: String, required: true },
-  lastName: { type: String, required: true },
-  email: { type: String, required: true },
-  phoneNumber: { type: String },
-  status: {
-    type: String,
-    enum: ["Subscribe", "Unsubscribe"],
-    default: "Subscribe",
-  },
-}, { _id: true });
-
-const emailListSchema = new mongoose.Schema(
+const emailSchema = new mongoose.Schema(
   {
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    name: { type: String, required: true },
-    description: { type: String },
-    emails: [emailInfoSchema],
-  },
-  { timestamps: true }
-);
-
-const campaignSchema = new mongoose.Schema(
-  {
-    userId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    listId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "EmailList",
-      required: true,
-    },
-    subject: { type: String, required: true },
-    content: { type: String, required: true },
+    group: { type: String, trim: true },
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    phoneNumber: { type: String, trim: true },
     status: {
       type: String,
-      enum: ["Draft", "Scheduled", "Sent"],
-      default: "Draft",
+      enum: ["Subscribe", "Unsubscribe"],
+      default: "Subscribe",
     },
-    scheduledAt: { type: Date },
+  },
+  { _id: true }
+);
+
+const userEmailListSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      unique: true,
+    },
+    emails: {
+      type: [emailSchema],
+      default: [],
+    },
   },
   { timestamps: true }
 );
 
-export const EmailList = mongoose.model("EmailList", emailListSchema);
-export const Campaign = mongoose.model("Campaign", campaignSchema);
+userEmailListSchema.index(
+  { userId: 1, "emails.email": 1 },
+  { unique: true }
+);
+
+export const UserEmailList = mongoose.model("UserEmailList", userEmailListSchema);

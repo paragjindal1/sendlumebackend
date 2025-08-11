@@ -4,7 +4,8 @@ import { ConnectDB } from "./src/lib/db.js";
 import cookieParser from "cookie-parser";
 import authRoutes from "./src/routes/authRoutes.js";
 import emailRoutes from "./src/routes/emailRoutes.js";
-import waitListRoutes from "./src/routes/waitListRoute.js";
+import waitListRoutes from "./src/routes/waitListRoutes.js";
+import userRoutes from './src/routes/userRoutes.js'
 import cors from "cors";
 
 dotenv.config();
@@ -39,6 +40,7 @@ app.get("/keepAlive", (req, res) => {
 app.use("/api/waitlist", waitListRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
+app.use("/api/user", userRoutes);
 
 app.listen(PORT, () => {
   ConnectDB();
