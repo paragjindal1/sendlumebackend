@@ -1,27 +1,40 @@
 import mongoose from "mongoose";
 
-const emailInfoSchema = new mongoose.Schema({
-  firstName: { type: String, required: true },
-  lastName: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
-  phoneNumber: { type: String },
-  status: {
-    type: String,
-    enum: ["Subscribe", "Unsubscribe"],
-    default: "Subscribe",
+const emailSchema = new mongoose.Schema(
+  {
+    group: { type: String, trim: true },
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    email: { type: String, required: true, lowercase: true, trim: true },
+    phoneNumber: { type: String, trim: true },
+    status: {
+      type: String,
+      enum: ["Subscribe", "Unsubscribe"],
+      default: "Subscribe",
+    },
   },
-});
+  { _id: true }
+);
 
-const emailListSchema = new mongoose.Schema(
+const userEmailListSchema = new mongoose.Schema(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      unique: true,
     },
-    emails: [emailInfoSchema],
+    emails: {
+      type: [emailSchema],
+      default: [],
+    },
   },
   { timestamps: true }
 );
 
-export default mongoose.model("EmailList", emailListSchema);
+userEmailListSchema.index(
+  { userId: 1, "emails.email": 1 },
+  { unique: true }
+);
+
+export const UserEmailList = mongoose.model("UserEmailList", userEmailListSchema);
