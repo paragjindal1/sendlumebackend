@@ -5,7 +5,8 @@ import cookieParser from "cookie-parser";
 import authRoutes from "./src/routes/authRoutes.js";
 import emailRoutes from "./src/routes/emailRoutes.js";
 import waitListRoutes from "./src/routes/waitListRoutes.js";
-import userRoutes from './src/routes/userRoutes.js'
+import userRoutes from "./src/routes/userRoutes.js";
+import analyzeRoutes from "./src/routes/analysisRoutes.js";
 import cors from "cors";
 
 dotenv.config();
@@ -19,7 +20,7 @@ app.use(cookieParser());
 const allowedOrigins = [
   "http://localhost:3000",
   "https://sendlume.com",
-  "https://www.sendlume.com"
+  "https://www.sendlume.com",
 ];
 
 app.use(
@@ -39,6 +40,7 @@ app.use("/api/waitlist", waitListRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
 app.use("/api/user", userRoutes);
+app.use("/api/analyze", analyzeRoutes);
 
 app.listen(PORT, () => {
   ConnectDB();
