@@ -3,6 +3,26 @@ import User from "../models/userModel.js";
 
 export const protectedRoutes = async (req, res, next) => {
   try {
+    // Service-to-service auth using API key (for Python -> Node calls)
+    const authHeader = req.headers.authorization || "";
+    const serviceKey = process.env.SERVICE_API_KEY;
+    if (authHeader.startsWith("Bearer ") && serviceKey && authHeader.split(" ")[1] === serviceKey) {
+      console.log("[auth] Service key accepted");
+      const userId = req.headers["x-user-id"];
+      if (!userId) return res.status(400).json({ message: "x-user-id header required" });
+
+      const user = await User.findById(userId).select('-password');
+      if(!user) {
+        console.warn(`[auth] User ${userId} not found. Proceeding with service-auth fallback.`);
+        // Minimal user object for service-to-service flows that only need _id
+        req.user = { _id: userId };
+        return next();
+      }
+
+      req.user = user;
+      return next();
+    }
+
     const token = req.cookies.jwt;
     if (!token) return res.status(401).json({ message: "No token provided" });
 

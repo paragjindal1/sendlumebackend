@@ -8,6 +8,7 @@ import {
   getContextAnalysis,
   submitFeedback,
   clearCache,
+  saveExternalAnalysis,
 } from "../controller/analysisController.js";
 import { protectedRoutes } from "../middleware/authMiddleware.js";
 
@@ -22,5 +23,6 @@ router.post("/send-batch-emails", protectedRoutes, sendBatchEmails);
 router.get("/context-analysis", protectedRoutes, getContextAnalysis);
 router.post("/feedback", protectedRoutes, submitFeedback);
 router.post("/cache-clear", protectedRoutes, clearCache);
+router.post("/save-analysis", protectedRoutes, saveExternalAnalysis);
 
 export default router;
