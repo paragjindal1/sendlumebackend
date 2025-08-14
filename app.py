@@ -77,17 +77,34 @@ app.secret_key = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
 @app.after_request
 def after_request(response):
     """Add CORS headers to all responses"""
-    # Add CORS headers
-    response.headers.add('Access-Control-Allow-Origin', 'http://localhost:3000')
-    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization')
-    response.headers.add('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
-    response.headers.add('Access-Control-Allow-Credentials', 'true')
+    # Get the origin from request headers
+    origin = request.headers.get('Origin', '')
+    
+    # Allow specific origins
+    allowed_origins = [
+        'http://localhost:3000',           # Local development
+        'https://www.sendlume.com',        # Production frontend
+        'https://sendlume.com',            # Production frontend (without www)
+        'https://sendlumetrial.vercel.app' # Vercel deployment
+    ]
+    
+    # Check if origin is allowed
+    if origin in allowed_origins:
+        response.headers.add('Access-Control-Allow-Origin', origin)
+        response.headers.add('Access-Control-Allow-Credentials', 'true')
+    
+    # Add other CORS headers
+    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With')
+    response.headers.add('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS,PATCH')
+    response.headers.add('Access-Control-Max-Age', '86400')  # 24 hours
+    
+    # Handle preflight requests
+    if request.method == 'OPTIONS':
+        print(f"🔧 CORS Preflight: {request.method} {request.path} from {origin}")
+        return response
     
     # Debug logging for CORS requests
-    if request.method == 'OPTIONS':
-        print(f"🔧 CORS Preflight: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
-    else:
-        print(f"🌐 CORS Request: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
+    print(f"🌐 CORS Request: {request.method} {request.path} from {origin}")
     
     return response
 
@@ -4277,11 +4294,24 @@ def test_cors():
         # Handle preflight request
         return jsonify({'status': 'ok'})
     
+    origin = request.headers.get('Origin', 'Unknown')
+    allowed_origins = [
+        'http://localhost:3000',
+        'https://www.sendlume.com',
+        'https://sendlume.com',
+        'https://sendlumetrial.vercel.app'
+    ]
+    
+    cors_status = "allowed" if origin in allowed_origins else "blocked"
+    
     return jsonify({
         "success": True,
         "message": "CORS is working!",
         "timestamp": datetime.now().isoformat(),
-        "origin": request.headers.get('Origin', 'Unknown')
+        "origin": origin,
+        "cors_status": cors_status,
+        "allowed_origins": allowed_origins,
+        "headers_received": dict(request.headers)
     })
 
 @app.route('/keepAlive', methods=['GET', 'OPTIONS'])
@@ -4294,7 +4324,28 @@ def keep_alive():
     return jsonify({
         "status": "alive",
         "timestamp": datetime.now().isoformat(),
-        "message": "Backend is running"
+        "message": "Backend is running",
+        "cors_enabled": True,
+        "allowed_origins": [
+            'http://localhost:3000',
+            'https://www.sendlume.com',
+            'https://sendlume.com',
+            'https://sendlumetrial.vercel.app'
+        ]
+    })
+
+@app.route('/health', methods=['GET', 'OPTIONS'])
+def health_check():
+    """Health check endpoint for monitoring"""
+    if request.method == 'OPTIONS':
+        return jsonify({'status': 'ok'})
+    
+    return jsonify({
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "service": "Sendlume Backend",
+        "version": "1.0.0",
+        "cors": "enabled"
     })
 
 @app.route('/api/user/current/analysis', methods=['GET', 'OPTIONS'])
@@ -4517,8 +4568,9 @@ def save_campaign_draft():
 def main():
     """Main function to run the SaaS application"""
     
-    
+    print("🚀 Starting Sendlume Backend...")
     print("   🔧 Fixed: Better error handling for API mismatches")
+    print("   🌐 Fixed: CORS configuration for production domains")
     
     print("\n💡 Auth Config Setup:")
     notion_id = CONFIG["AUTH_CONFIG_IDS"]["notion"] 
@@ -4527,10 +4579,18 @@ def main():
         print(f"   ✅ Notion: Configured ({notion_id})")
     else:
         print("   ⚠️ Notion: Not configured")
-        
     
+    print("\n🌐 CORS Configuration:")
+    print("   ✅ Allowed Origins:")
+    print("      - http://localhost:3000 (Development)")
+    print("      - https://www.sendlume.com (Production)")
+    print("      - https://sendlume.com (Production)")
+    print("      - https://sendlumetrial.vercel.app (Vercel)")
     
-   
+    print("\n🔧 Environment Variables:")
+    print(f"   ✅ COMPOSIO_API_KEY: {'Set' if API_KEYS['COMPOSIO_API_KEY'] else 'Missing'}")
+    print(f"   ✅ OPENAI_API_KEY: {'Set' if API_KEYS['OPENAI_API_KEY'] else 'Missing'}")
+    print(f"   ✅ GEMINI_API_KEY: {'Set' if API_KEYS['GEMINI_API_KEY'] else 'Missing'}")
     
     # Run Flask app
     app.run(debug=True, host='0.0.0.0', port=5000)
