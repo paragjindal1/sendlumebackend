@@ -36,6 +36,9 @@ app.use(
   })
 );
 
+app.get("/keepAlive", (req, res) => {
+  res.status(200).json(null);
+});
 app.use("/api/waitlist", waitListRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
