@@ -7,6 +7,7 @@ import emailRoutes from "./src/routes/emailRoutes.js";
 import waitListRoutes from "./src/routes/waitListRoutes.js";
 import userRoutes from "./src/routes/userRoutes.js";
 import analyzeRoutes from "./src/routes/analysisRoutes.js";
+import campaignRoutes from "./src/routes/campaignRoutes.js";
 import cors from "cors";
 
 dotenv.config();
@@ -14,8 +15,15 @@ const app = express();
 
 const PORT = process.env.PORT;
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Body parsing middleware
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Debug middleware to log requests
+app.use((req, res, next) => {
+  console.log(`${req.method} ${req.path} - Body:`, req.body);
+  next();
+});
 app.use(cookieParser());
 const allowedOrigins = [
   "http://localhost:3000",
@@ -44,6 +52,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/email", emailRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/analyze", analyzeRoutes);
+app.use("/api/campaigns", campaignRoutes);
 
 app.listen(PORT, () => {
   ConnectDB();

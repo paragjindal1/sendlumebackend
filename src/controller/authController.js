@@ -90,8 +90,19 @@ export const signup = async (req, res) => {
 
 // LOGIN
 export const login = async (req, res) => {
-  const { email, password } = req.body;
   try {
+    console.log('Login attempt - req.body:', req.body);
+    console.log('Login attempt - Content-Type:', req.headers['content-type']);
+    
+    if (!req.body || typeof req.body !== 'object') {
+      return res.status(400).json({ message: "Request body is required" });
+    }
+    
+    const { email, password } = req.body;
+    
+    if (!email || !password) {
+      return res.status(400).json({ message: "Email and password are required" });
+    }
     const user = await User.findOne({ email });
 
     if (!user) return res.status(400).json({ message: "Invalid credentials" });

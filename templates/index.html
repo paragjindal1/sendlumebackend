@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Composio Auth Example</title>
+</head>
+<body>
+    <h1>Composio Auth Example</h1>
+    <form method="get" action="/auth/test">
+        <button type="submit">Authenticate Gmail</button>
+    </form>
+    <form method="get" action="/auth/notion">
+        <button type="submit">Authenticate Notion</button>
+    </form>
+    <form method="get" action="/notion/user-info">
+        <button type="submit">Fetch Notion User Info & Analyze</button>
+    </form>
+    {% if result %}
+        <h2>Gmail Result</h2>
+        <pre>{{ result }}</pre>
+        {% if result.status == "AUTH_REQUIRED" %}
+            <a href="{{ result.authUrl }}" target="_blank">Authenticate Gmail</a>
+        {% endif %}
+    {% endif %}
+    {% if notion_info %}
+        <h2>Notion Result</h2>
+        <pre>{{ notion_info }}</pre>
+        {% if notion_info.status == "AUTH_REQUIRED" %}
+            <a href="{{ notion_info.authUrl }}" target="_blank">Authenticate Notion</a>
+        {% endif %}
+        {% if notion_info.analysis %}
+            <h3>Analysis</h3>
+            <pre>{{ notion_info.analysis }}</pre>
+        {% endif %}
+    {% endif %}
+    {% if error %}
+        <h2>Error</h2>
+        <pre>{{ error }}</pre>
+    {% endif %}
+</body>
+</html>

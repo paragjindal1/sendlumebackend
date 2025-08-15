@@ -1,0 +1,2045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ user_id }} - Composio Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .dashboard-container {
+            padding: 2rem 0;
+        }
+        
+        .user-header {
+            background: white;
+            border-radius: 15px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+            transition: all 0.3s ease;
+            margin-bottom: 1.5rem;
+        }
+        
+        .card:hover {
+            transform: translateY(-3px);
+        }
+        
+        .app-connection-card {
+            background: white;
+            padding: 1.5rem;
+        }
+        
+        .connection-status {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+        
+        .d-flex.gap-2 {
+            gap: 0.5rem;
+        }
+        
+        .btn-sm {
+            padding: 0.25rem 0.5rem;
+            font-size: 0.75rem;
+            line-height: 1.2;
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 0.5rem;
+        }
+        
+        .status-connected { background: #28a745; }
+        .status-disconnected { background: #dc3545; }
+        .status-pending { background: #ffc107; }
+        
+        .app-icon {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+        
+        .gmail-icon { color: #ea4335; }
+        .notion-icon { color: #000; }
+        .github-icon { color: #333; }
+        
+        .btn-connect {
+            background: linear-gradient(45deg, #28a745, #20c997);
+            border: none;
+            color: white;
+            border-radius: 25px;
+            padding: 0.5rem 1.5rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-connect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(40, 167, 69, 0.3);
+            color: white;
+        }
+        
+        .btn-disconnect {
+            background: linear-gradient(45deg, #dc3545, #c82333);
+            border: none;
+            color: white;
+            border-radius: 25px;
+            padding: 0.5rem 1.5rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-disconnect:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(220, 53, 69, 0.3);
+            color: white;
+        }
+        
+        .stats-card {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            text-align: center;
+            padding: 2rem 1rem;
+        }
+        
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+        
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            padding: 1rem;
+        }
+        
+        .connection-details {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+        }
+        
+        .tool-execution-section {
+            background: white;
+            border-radius: 15px;
+            padding: 2rem;
+            margin-top: 2rem;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .log-container {
+            background: #1e1e1e;
+            color: #00ff00;
+            border-radius: 10px;
+            padding: 1rem;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 1rem;
+        }
+        
+        .refresh-btn {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            border: none;
+            color: white;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            font-size: 1.5rem;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .refresh-btn:hover {
+            transform: scale(1.1);
+            color: white;
+        }
+        
+        /* Email Composition Styles */
+        .email-preview {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 1rem;
+            border-left: 4px solid #007bff;
+        }
+        
+        .email-body {
+            background: white;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 1.5rem;
+            margin-top: 0.5rem;
+            font-size: 0.95rem;
+            line-height: 1.6;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #333;
+            white-space: pre-line;
+            min-height: 150px;
+        }
+
+        .email-body p {
+            margin-bottom: 1rem;
+        }
+
+        .email-body br {
+            line-height: 1.8;
+        }
+
+        .email-body strong {
+            font-weight: bold;
+            color: #000;
+        }
+
+        .email-body em {
+            font-style: italic;
+        }
+
+        .email-body ul {
+            margin-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .email-body li {
+            margin-bottom: 0.5rem;
+        }
+        
+        .btn-success {
+            background: linear-gradient(45deg, #28a745, #20c997);
+            border: none;
+            border-radius: 25px;
+            padding: 0.75rem 1.5rem;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+        
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(40, 167, 69, 0.3);
+            color: white;
+        }
+        
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+        
+        .form-select:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+        
+        .card-header {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            font-weight: 600;
+        }
+        
+        @media (max-width: 768px) {
+            .dashboard-container { padding: 1rem 0; }
+            .user-header { padding: 1.5rem; }
+            .app-connection-card { padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid dashboard-container">
+        <div class="container">
+            <!-- User Header -->
+            <div class="user-header">
+                <div class="row align-items-center">
+                    <div class="col-md-6">
+                        <h1 class="mb-1">
+                            <i class="fas fa-user-circle"></i>
+                            Welcome, {{ user_id }}
+                        </h1>
+                        <p class="text-muted mb-0">Manage your app connections and execute tools</p>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <div class="d-flex gap-2 justify-content-end">
+                            <button class="btn btn-warning" onclick="forceRefreshAll()" id="globalRefreshBtn">
+                                <i class="fas fa-sync-alt"></i>
+                                Force Refresh All
+                            </button>
+                            <button class="btn btn-outline-primary" onclick="window.location.href='/'">
+                                <i class="fas fa-home"></i>
+                                Back to Home
+                            </button>
+                            <button class="btn btn-outline-info" onclick="testHtmlConversion()">
+                                <i class="fas fa-code"></i>
+                                Test HTML
+                            </button>
+                            <button class="btn btn-outline-warning" onclick="testGmailTools()">
+                                <i class="fas fa-envelope"></i>
+                                Test Gmail
+                            </button>
+                            <button class="btn btn-outline-danger" onclick="testGmailConnection()">
+                                <i class="fas fa-link"></i>
+                                Test Connection
+                            </button>
+                            <button class="btn btn-outline-success" onclick="testSendHtmlEmail()">
+                                <i class="fas fa-paper-plane"></i>
+                                Test Send HTML
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Status Alert -->
+                <div id="statusAlert" class="alert alert-info mt-3" style="display: none;">
+                    <i class="fas fa-info-circle"></i>
+                    <span id="statusMessage">Loading...</span>
+                </div>
+            </div>
+            
+            <!-- Connection Stats -->
+            <div class="row" id="statsContainer">
+                <div class="col-md-3">
+                    <div class="card stats-card">
+                        <div class="stat-number" id="connectedCount">-</div>
+                        <div>Connected Apps</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card stats-card">
+                        <div class="stat-number" id="totalApps">3</div>
+                        <div>Total Apps</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card stats-card">
+                        <div class="stat-number" id="toolCount">-</div>
+                        <div>Available Tools</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card stats-card">
+                        <div class="stat-number" id="lastUpdated">-</div>
+                        <div>Last Updated</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- App Connections -->
+            <div class="row" id="connectionsContainer">
+                <div class="col-12">
+                    <div class="loading-spinner" id="loadingSpinner">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Loading your connections...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Tool Execution Section -->
+            <div class="tool-execution-section">
+                <h3 class="mb-4">
+                    <i class="fas fa-tools"></i>
+                    Tool Execution Center
+                </h3>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="toolSelect" class="form-label">Select Tool</label>
+                            <select class="form-select" id="toolSelect">
+                                <option value="">Please connect apps first</option>
+                            </select>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="toolParams" class="form-label">Parameters (JSON)</label>
+                            <textarea class="form-control" id="toolParams" rows="4" 
+                                      placeholder='{"param1": "value1", "param2": "value2"}'></textarea>
+                        </div>
+                        
+                        <button class="btn btn-primary" onclick="executeTool()" id="executeBtn" disabled>
+                            <i class="fas fa-play"></i>
+                            Execute Tool
+                        </button>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label class="form-label">Execution Log</label>
+                        <div class="log-container" id="executionLog">
+                            <div>Welcome to Composio Tool Execution Center</div>
+                            <div>Connect your apps to start using tools...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- AI-Powered Email Composition Section -->
+            <div class="tool-execution-section">
+                <h3 class="mb-4">
+                    <i class="fas fa-robot"></i>
+                    AI-Powered Email Composition
+                </h3>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="emailPrompt" class="form-label">
+                                <i class="fas fa-comment"></i>
+                                Describe Your Email (Natural Language)
+                            </label>
+                            <textarea class="form-control" id="emailPrompt" rows="4" 
+                                      placeholder="Example: Write a professional email to a potential client about our AI automation services. Mention my GitHub projects and Notion workspace experience. Keep it friendly but professional."></textarea>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label">
+                                <i class="fas fa-envelope"></i>
+                                Recipient Selection
+                            </label>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="recipientType" id="singleEmail" value="single" checked>
+                                <label class="form-check-label" for="singleEmail">
+                                    Single Email
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="recipientType" id="csvBatch" value="csv">
+                                <label class="form-check-label" for="csvBatch">
+                                    CSV Batch Emails
+                                </label>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3" id="singleEmailSection">
+                            <label for="recipientEmail" class="form-label">
+                                <i class="fas fa-envelope"></i>
+                                Recipient Email
+                            </label>
+                            <input type="email" class="form-control" id="recipientEmail" 
+                                   placeholder="recipient@example.com">
+                        </div>
+                        
+                        <div class="mb-3" id="csvSection" style="display: none;">
+                            <label for="csvUpload" class="form-label">
+                                <i class="fas fa-file-csv"></i>
+                                Upload CSV File with Recipients
+                            </label>
+                            <input type="file" class="form-control" id="csvUpload" accept=".csv">
+                            <small class="text-muted">CSV should have columns: name, email</small>
+                            <div class="mt-2">
+                                <button type="button" class="btn btn-outline-info btn-sm" onclick="validateCSV()" id="validateCsvBtn">
+                                    <i class="fas fa-check"></i> Validate CSV
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="downloadCSVTemplate()">
+                                    <i class="fas fa-download"></i> Download Template
+                                </button>
+                            </div>
+                            <div id="csvValidationResult" class="mt-2"></div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="emailSubject" class="form-label">
+                                <i class="fas fa-tag"></i>
+                                Email Subject (Optional - AI will generate if empty)
+                            </label>
+                            <input type="text" class="form-control" id="emailSubject" 
+                                   placeholder="AI will generate a subject based on your prompt">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="emailTemplateContext" class="form-label">
+                                <i class="fas fa-clipboard"></i>
+                                Additional Context (Optional)
+                            </label>
+                            <textarea class="form-control" id="emailTemplateContext" rows="3" 
+                                      placeholder="Add any additional context or information you'd like to include in your email..."></textarea>
+                            <small class="text-muted">Add any additional context or research information you'd like to include</small>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="pdfUpload" class="form-label">
+                                <i class="fas fa-file-pdf"></i>
+                                Upload PDF for Additional Context (Optional)
+                            </label>
+                            <input type="file" class="form-control" id="pdfUpload" accept=".pdf">
+                            <small class="text-muted">Upload a PDF to provide additional context for email personalization</small>
+                        </div>
+                        
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-success" onclick="console.log('🎯 Compose button clicked'); composePersonalizedEmail()" id="composeBtn">
+                                <i class="fas fa-magic"></i>
+                                Compose & Preview
+                            </button>
+                            <button class="btn btn-primary" onclick="sendEmail()" id="sendBtn" disabled>
+                                <i class="fas fa-paper-plane"></i>
+                                Send Email
+                            </button>
+                            <button class="btn btn-warning" onclick="sendBatchEmails()" id="batchSendBtn" disabled>
+                                <i class="fas fa-paper-plane"></i>
+                                Send Batch Emails
+                            </button>
+                        </div>
+                        
+
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label class="form-label">Email Preview & Analysis</label>
+                        <div class="log-container" id="emailLog">
+                            <div>🤖 AI Email Composition Center</div>
+                            <div>📝 Describe your email in natural language above</div>
+                            <div>🔗 Connect Notion for personalized content</div>
+                            <div>📄 Upload PDF for additional context</div>
+                        </div>
+                        
+                        <div class="mt-3">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-eye"></i>
+                                    Generated Email Preview
+                                </div>
+                                <div class="card-body" id="emailPreview" style="max-height: 300px; overflow-y: auto;">
+                                    <p class="text-muted">Email preview will appear here after composition...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PDF Analysis Section -->
+            <div class="tool-execution-section">
+                <h3 class="mb-4">
+                    <i class="fas fa-file-pdf"></i>
+                    PDF Content Analysis
+                </h3>
+                
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="pdfAnalysisUpload" class="form-label">
+                                <i class="fas fa-upload"></i>
+                                Upload PDF for Analysis
+                            </label>
+                            <input type="file" class="form-control" id="pdfAnalysisUpload" accept=".pdf">
+                            <small class="text-muted">Upload a PDF to extract text and analyze content with AI</small>
+                        </div>
+                        
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-primary" onclick="analyzePDFContent()" id="analyzePdfBtn">
+                                <i class="fas fa-brain"></i>
+                                Analyze PDF
+                            </button>
+                            <button class="btn btn-secondary" onclick="clearPDFAnalysis()" id="clearPdfBtn">
+                                <i class="fas fa-trash"></i>
+                                Clear Analysis
+                            </button>
+                        </div>
+                        
+                        <div class="mt-3">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-info-circle"></i>
+                                    PDF Analysis Results
+                                </div>
+                                <div class="card-body" id="pdfAnalysisResults" style="max-height: 400px; overflow-y: auto;">
+                                    <p class="text-muted">PDF analysis results will appear here...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label class="form-label">Analysis Log</label>
+                        <div class="log-container" id="pdfAnalysisLog">
+                            <div>📄 PDF Analysis Center</div>
+                            <div>📤 Upload a PDF file to analyze</div>
+                            <div>🧠 AI will extract text and provide insights</div>
+                            <div>📊 Get detailed content analysis</div>
+                        </div>
+                        
+                        <div class="mt-3">
+                            <div class="card">
+                                <div class="card-header">
+                                    <i class="fas fa-chart-bar"></i>
+                                    Extracted Text Preview
+                                </div>
+                                <div class="card-body" id="pdfTextPreview" style="max-height: 300px; overflow-y: auto;">
+                                    <p class="text-muted">Extracted text will appear here...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Refresh Button -->
+    <button class="btn refresh-btn" onclick="refreshConnections()" id="refreshBtn">
+        <i class="fas fa-sync-alt"></i>
+    </button>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const userId = "{{ user_id }}";
+        let connectionsData = {};
+        let availableTools = [];
+        
+        // Load connections on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            loadConnections();
+            setInterval(refreshConnections, 30000); // Auto refresh every 30 seconds
+        });
+        
+        async function loadConnections() {
+            try {
+                const loadingSpinner = document.getElementById('loadingSpinner');
+                if (loadingSpinner) loadingSpinner.style.display = 'block';
+                
+                const response = await fetch(`/api/user/${userId}/connections`);
+                const data = await response.json();
+                
+                connectionsData = data;
+                renderConnections(data);
+                updateStats(data);
+                loadAvailableTools();
+                
+                if (loadingSpinner) loadingSpinner.style.display = 'none';
+                
+            } catch (error) {
+                console.error('Error loading connections:', error);
+                logMessage('Error loading connections: ' + error.message, 'error');
+                const loadingSpinner = document.getElementById('loadingSpinner');
+                if (loadingSpinner) loadingSpinner.style.display = 'none';
+            }
+        }
+        
+        function renderConnections(data) {
+            const container = document.getElementById('connectionsContainer');
+            if (!container) {
+                console.error('Container element not found');
+                return;
+            }
+            
+            const connections = data.connections || {};
+            
+            let html = '';
+            
+            for (const [appName, status] of Object.entries(connections)) {
+                const isConnected = status.connected;
+                const statusClass = isConnected ? 'connected' : 'disconnected';
+                const iconClass = getAppIconClass(appName);
+                const statusText = isConnected ? 'Connected' : 'Not Connected';
+                
+                html += `
+                    <div class="col-md-4">
+                        <div class="card app-connection-card">
+                            <div class="text-center">
+                                <i class="${iconClass} app-icon"></i>
+                                <h4>${appName.charAt(0).toUpperCase() + appName.slice(1)}</h4>
+                            </div>
+                            
+                            <div class="connection-status">
+                                <div class="d-flex align-items-center">
+                                    <div class="status-indicator status-${statusClass}"></div>
+                                    <span>${statusText}</span>
+                                </div>
+                                ${isConnected ? `
+                                    <button class="btn btn-disconnect" onclick="disconnectApp('${appName}')">
+                                        <i class="fas fa-unlink"></i>
+                                        Disconnect
+                                    </button>
+                                ` : `
+                                    <div class="d-flex gap-2">
+                                        <button class="btn btn-connect" onclick="connectApp('${appName}')" title="Connect via popup">
+                                            <i class="fas fa-link"></i>
+                                            Connect
+                                        </button>
+                                        <a href="/connect/${userId}/${appName}" target="_blank" 
+                                           class="btn btn-primary btn-sm" title="Direct connect (new tab)"
+                                           style="font-size: 0.8rem;">
+                                            <i class="fas fa-external-link-alt"></i>
+                                            Direct
+                                        </a>
+                                    </div>
+                                `}
+                            </div>
+                            
+                            ${isConnected ? `
+                                <div class="connection-details">
+                                    <small><strong>Status:</strong> ${status.status || 'active'}</small><br>
+                                    <small><strong>Connected:</strong> ${status.created_at ? new Date(status.created_at).toLocaleDateString() : 'Recently'}</small><br>
+                                    <small><strong>ID:</strong> ${status.connection_id || 'Unknown'}</small>
+                                    ${status.tool_count ? `<br><small><strong>Tools:</strong> ${status.tool_count}</small>` : ''}
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }
+            
+            container.innerHTML = html;
+        }
+        
+        function updateStats(data) {
+            const connectedCountEl = document.getElementById('connectedCount');
+            const totalAppsEl = document.getElementById('totalApps');
+            const lastUpdatedEl = document.getElementById('lastUpdated');
+            
+            if (connectedCountEl) connectedCountEl.textContent = data.connected_apps || 0;
+            if (totalAppsEl) totalAppsEl.textContent = data.total_apps || 3;
+            if (lastUpdatedEl) lastUpdatedEl.textContent = new Date().toLocaleTimeString();
+        }
+        
+        async function connectApp(appName) {
+            try {
+                // Show immediate feedback
+                const connectBtn = document.querySelector(`button[onclick*="connectApp('${appName}')"]`);
+                if (connectBtn) {
+                    connectBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting...';
+                    connectBtn.disabled = true;
+                }
+                
+                logMessage(`🔗 Direct connection to ${appName}...`, 'info');
+                
+                const response = await fetch(`/api/user/${userId}/connect/${appName}`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    logMessage(`✅ ${appName} auth URL ready!`, 'success');
+                    logMessage(`🚀 Opening ${appName} authentication...`, 'info');
+                    
+                    // DIRECT REDIRECT - Opens immediately in same tab for better UX
+                    setTimeout(() => {
+                        window.open(result.redirect_url, '_blank', 'width=600,height=700,scrollbars=yes,resizable=yes');
+                        logMessage(`📱 ${appName} auth opened in popup`, 'success');
+                        logMessage(`🔄 Checking connection status...`, 'info');
+                        
+                        // Start polling immediately
+                        pollConnectionStatus(appName);
+                    }, 500);
+                    
+                } else {
+                    logMessage(`❌ Failed to connect ${appName}: ${result.error}`, 'error');
+                    
+                    // Show detailed setup instructions if auth config not found
+                    if (result.setup_instructions || result.help) {
+                        logMessage('🔧 तुरंत सेटअप करें:', 'warning');
+                        const instructions = result.setup_instructions || result.help;
+                        
+                        if (instructions.instructions) {
+                            instructions.instructions.forEach(step => {
+                                logMessage(`   ${step}`, 'info');
+                            });
+                        } else {
+                            Object.values(instructions).forEach(step => {
+                                logMessage(`   ${step}`, 'info');
+                            });
+                        }
+                        
+                        logMessage('📖 Guide: https://docs.composio.dev/docs/custom-auth-configs', 'info');
+                        logMessage('⚠️ Auth config बनाने के बाद app restart करें', 'warning');
+                    }
+                    
+                    // Reset button
+                    if (connectBtn) {
+                        connectBtn.innerHTML = '<i class="fas fa-link"></i> Connect';
+                        connectBtn.disabled = false;
+                    }
+                }
+                
+            } catch (error) {
+                logMessage(`❌ Error connecting ${appName}: ${error.message}`, 'error');
+                
+                // Reset button on error
+                const connectBtn = document.querySelector(`button[onclick*="connectApp('${appName}')"]`);
+                if (connectBtn) {
+                    connectBtn.innerHTML = '<i class="fas fa-link"></i> Connect';
+                    connectBtn.disabled = false;
+                }
+            }
+        }
+        
+        async function pollConnectionStatus(appName) {
+            const maxAttempts = 60; // 5 minutes max
+            let attempts = 0;
+            
+            // Add manual refresh button
+            addManualRefreshButton(appName);
+            
+            const poll = async () => {
+                try {
+                    const response = await fetch(`/api/user/${userId}/status/${appName}`);
+                    const status = await response.json();
+                    
+                    // Debug logging
+                    console.log(`Poll attempt ${attempts + 1} for ${appName}:`, status);
+                    
+                    // More flexible connection detection
+                    if (status.connected || 
+                        status.status?.toLowerCase() === 'active' || 
+                        status.status?.toLowerCase() === 'connected' ||
+                        status.status?.toLowerCase() === 'success') {
+                        
+                        logMessage(`🎉 ${appName} successfully connected!`, 'success');
+                        logMessage(`📊 Status: ${status.status} | ID: ${status.connection_id}`, 'info');
+                        showToast(`✅ ${appName} Connected!`, 'success');
+                        refreshConnections();
+                        removeManualRefreshButton(appName);
+                        return;
+                    }
+                    
+                    // Show debug info if available
+                    if (status.debug_info) {
+                        logMessage(`🐛 Debug: ${status.debug_info}`, 'info');
+                    }
+                    
+                    attempts++;
+                    if (attempts < maxAttempts) {
+                                            if (attempts % 3 === 0) { // Show message every 15 seconds
+                        logMessage(`⏳ Still waiting for ${appName} connection... (${attempts}/${maxAttempts})`, 'info');
+                        if (attempts >= 6) {
+                            logMessage(`💡 If you completed OAuth successfully:`, 'warning');
+                            logMessage(`   1. Click "Force Refresh ${appName.toUpperCase()}" button below`, 'info');
+                            logMessage(`   2. Or click "Force Refresh All" at the top`, 'info');
+                            logMessage(`   3. Check console (F12) for debug info`, 'info');
+                        }
+                    }
+                        setTimeout(poll, 5000);
+                    } else {
+                        logMessage(`⏰ Timeout waiting for ${appName} connection`, 'error');
+                        logMessage(`🔧 Try manual refresh or check your OAuth completion`, 'warning');
+                        showToast(`❌ ${appName} connection timeout`, 'error');
+                        removeManualRefreshButton(appName);
+                    }
+                    
+                } catch (error) {
+                    logMessage(`❌ Error checking ${appName} status: ${error.message}`, 'error');
+                    console.error('Polling error:', error);
+                }
+            };
+            
+            poll();
+        }
+        
+        function addManualRefreshButton(appName) {
+            // Remove existing button if any
+            removeManualRefreshButton(appName);
+            
+            const logContainer = document.getElementById('executionLog');
+            if (logContainer) {
+                const refreshBtn = document.createElement('div');
+                refreshBtn.id = `refreshBtn-${appName}`;
+                refreshBtn.innerHTML = `
+                    <button class="btn btn-warning btn-sm mt-2" onclick="forceRefreshConnection('${appName}')" 
+                            style="width: 100%; background: #ffc107; border: none; color: #000;">
+                        <i class="fas fa-sync-alt"></i>
+                        Force Refresh ${appName.toUpperCase()} Connection
+                    </button>
+                `;
+                logContainer.parentNode.appendChild(refreshBtn);
+            }
+        }
+        
+        function removeManualRefreshButton(appName) {
+            const btn = document.getElementById(`refreshBtn-${appName}`);
+            if (btn) {
+                btn.remove();
+            }
+        }
+        
+        async function forceRefreshConnection(appName) {
+            logMessage(`🔄 Force refreshing ${appName} connection...`, 'info');
+            
+            try {
+                // First refresh all connections
+                await refreshConnections();
+                
+                // Then check specific app status
+                const response = await fetch(`/api/user/${userId}/status/${appName}`);
+                const status = await response.json();
+                
+                logMessage(`📊 Force refresh result for ${appName}:`, 'info');
+                logMessage(`   Connected: ${status.connected}`, 'info');
+                logMessage(`   Status: ${status.status}`, 'info');
+                
+                if (status.debug_info) {
+                    logMessage(`   Debug: ${status.debug_info}`, 'info');
+                }
+                
+                if (status.connected) {
+                    logMessage(`🎉 ${appName} is now connected!`, 'success');
+                    showToast(`✅ ${appName} Connected!`, 'success');
+                    removeManualRefreshButton(appName);
+                } else {
+                    logMessage(`⚠️ ${appName} still not connected. Check OAuth completion.`, 'warning');
+                    showToast(`⚠️ ${appName} not detected yet`, 'warning');
+                }
+                
+            } catch (error) {
+                logMessage(`❌ Force refresh failed: ${error.message}`, 'error');
+            }
+        }
+        
+        function showToast(message, type = 'info') {
+            // Create toast container if it doesn't exist
+            let toastContainer = document.getElementById('toastContainer');
+            if (!toastContainer) {
+                toastContainer = document.createElement('div');
+                toastContainer.id = 'toastContainer';
+                toastContainer.style.cssText = `
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    z-index: 9999;
+                `;
+                document.body.appendChild(toastContainer);
+            }
+            
+            // Create toast
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? '#28a745' : type === 'error' ? '#dc3545' : '#007bff';
+            toast.style.cssText = `
+                background: ${bgColor};
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                margin-bottom: 10px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                animation: slideIn 0.3s ease;
+                max-width: 300px;
+                word-wrap: break-word;
+            `;
+            toast.textContent = message;
+            
+            // Add animation
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes slideIn {
+                    from { transform: translateX(100%); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+                @keyframes slideOut {
+                    from { transform: translateX(0); opacity: 1; }
+                    to { transform: translateX(100%); opacity: 0; }
+                }
+            `;
+            document.head.appendChild(style);
+            
+            toastContainer.appendChild(toast);
+            
+            // Auto remove after 4 seconds
+            setTimeout(() => {
+                toast.style.animation = 'slideOut 0.3s ease';
+                setTimeout(() => {
+                    if (toast.parentNode) {
+                        toast.parentNode.removeChild(toast);
+                    }
+                }, 300);
+            }, 4000);
+        }
+        
+        async function loadAvailableTools() {
+            try {
+                const response = await fetch(`/api/user/${userId}/tools`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    availableTools = result.tools;
+                    updateToolSelect(result.tools);
+                    document.getElementById('toolCount').textContent = result.tool_count || 0;
+                    logMessage(`Loaded ${result.tool_count} tools`, 'success');
+                } else {
+                    logMessage('No tools available - connect apps first', 'warning');
+                }
+                
+            } catch (error) {
+                logMessage(`Error loading tools: ${error.message}`, 'error');
+            }
+        }
+        
+        function updateToolSelect(tools) {
+            const select = document.getElementById('toolSelect');
+            select.innerHTML = '<option value="">Select a tool...</option>';
+            
+            if (tools && tools.length > 0) {
+                tools.forEach(tool => {
+                    const toolName = tool.function?.name || 'Unknown Tool';
+                    const option = document.createElement('option');
+                    option.value = toolName;
+                    option.textContent = toolName;
+                    select.appendChild(option);
+                });
+                
+                document.getElementById('executeBtn').disabled = false;
+            } else {
+                select.innerHTML = '<option value="">No tools available - connect apps first</option>';
+                document.getElementById('executeBtn').disabled = true;
+            }
+        }
+        
+        async function executeTool() {
+            const toolName = document.getElementById('toolSelect').value;
+            const paramsText = document.getElementById('toolParams').value;
+            
+            if (!toolName) {
+                logMessage('Please select a tool', 'error');
+                return;
+            }
+            
+            let parameters = {};
+            if (paramsText.trim()) {
+                try {
+                    parameters = JSON.parse(paramsText);
+                } catch (error) {
+                    logMessage('Invalid JSON parameters', 'error');
+                    return;
+                }
+            }
+            
+            try {
+                logMessage(`Executing ${toolName}...`, 'info');
+                
+                const response = await fetch(`/api/user/${userId}/execute`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        tool_name: toolName,
+                        parameters: parameters
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    logMessage(`Tool ${toolName} executed successfully!`, 'success');
+                    logMessage(`Result: ${JSON.stringify(result.result, null, 2)}`, 'info');
+                } else {
+                    logMessage(`Tool execution failed: ${result.error}`, 'error');
+                }
+                
+            } catch (error) {
+                logMessage(`Error executing tool: ${error.message}`, 'error');
+            }
+        }
+        
+        function refreshConnections() {
+            const refreshBtn = document.getElementById('refreshBtn');
+            if (refreshBtn) {
+                refreshBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            }
+            
+            return loadConnections().then(() => {
+                if (refreshBtn) {
+                    refreshBtn.innerHTML = '<i class="fas fa-sync-alt"></i>';
+                }
+                logMessage('Connections refreshed', 'success');
+            }).catch(error => {
+                logMessage(`Error refreshing: ${error.message}`, 'error');
+                if (refreshBtn) {
+                    refreshBtn.innerHTML = '<i class="fas fa-sync-alt"></i>';
+                }
+            });
+        }
+        
+        async function forceRefreshAll() {
+            const globalBtn = document.getElementById('globalRefreshBtn');
+            const statusAlert = document.getElementById('statusAlert');
+            const statusMessage = document.getElementById('statusMessage');
+            
+            try {
+                // Show loading state
+                globalBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Refreshing...';
+                globalBtn.disabled = true;
+                
+                statusAlert.style.display = 'block';
+                statusAlert.className = 'alert alert-info mt-3';
+                statusMessage.textContent = 'Force refreshing all connections...';
+                
+                logMessage('🔄 Force refreshing all connections...', 'info');
+                
+                // Call the force refresh API
+                const response = await fetch(`/api/user/${userId}/refresh`, {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    logMessage('✅ Force refresh completed!', 'success');
+                    logMessage(`📊 Result: ${result.message}`, 'info');
+                    
+                    // Update UI with fresh data
+                    connectionsData = result.overview;
+                    renderConnections(result.overview);
+                    updateStats(result.overview);
+                    
+                    if (result.tools && result.tools.success) {
+                        updateToolSelect(result.tools.tools);
+                        document.getElementById('toolCount').textContent = result.tools.tool_count || 0;
+                    }
+                    
+                    statusAlert.className = 'alert alert-success mt-3';
+                    statusMessage.textContent = `✅ Refreshed! ${result.overview.connected_apps}/${result.overview.total_apps} apps connected`;
+                    
+                    showToast('All connections refreshed!', 'success');
+                    
+                    // Hide alert after 5 seconds
+                    setTimeout(() => {
+                        statusAlert.style.display = 'none';
+                    }, 5000);
+                    
+                } else {
+                    throw new Error(result.error || 'Refresh failed');
+                }
+                
+            } catch (error) {
+                logMessage(`❌ Force refresh failed: ${error.message}`, 'error');
+                statusAlert.className = 'alert alert-danger mt-3';
+                statusMessage.textContent = `❌ Refresh failed: ${error.message}`;
+                showToast('Refresh failed', 'error');
+                
+            } finally {
+                // Reset button
+                globalBtn.innerHTML = '<i class="fas fa-sync-alt"></i> Force Refresh All';
+                globalBtn.disabled = false;
+            }
+        }
+        
+        function logMessage(message, type = 'info') {
+            const log = document.getElementById('executionLog');
+            const timestamp = new Date().toLocaleTimeString();
+            const colors = {
+                'info': '#00ff00',
+                'success': '#00ff00',
+                'warning': '#ffff00',
+                'error': '#ff0000'
+            };
+            
+            const logEntry = document.createElement('div');
+            logEntry.style.color = colors[type] || '#00ff00';
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            
+            log.appendChild(logEntry);
+            log.scrollTop = log.scrollHeight;
+        }
+        
+        function getAppIconClass(appName) {
+            const iconMap = {
+                'gmail': 'fab fa-google gmail-icon',
+                'notion': 'fas fa-sticky-note notion-icon',
+                'github': 'fab fa-github github-icon'
+            };
+            return iconMap[appName.toLowerCase()] || 'fas fa-cube';
+        }
+
+        // AI-Powered Email Composition Functions
+        let composedEmail = null;
+        let pdfContent = null;
+        let researchSearchResults = null;
+
+        async function composePersonalizedEmail() {
+            console.log('🎯 Compose Email function called');
+            
+            const prompt = document.getElementById('emailPrompt').value.trim();
+            const recipientEmail = document.getElementById('recipientEmail').value.trim();
+            const subject = document.getElementById('emailSubject').value.trim();
+            const pdfFile = document.getElementById('pdfUpload').files[0];
+
+            console.log('📝 Prompt:', prompt);
+            console.log('📧 Recipient Email:', recipientEmail);
+            console.log('📋 Subject:', subject);
+
+            if (!prompt) {
+                logEmailMessage('Please describe your email in natural language', 'error');
+                return;
+            }
+
+            if (!recipientEmail) {
+                logEmailMessage('Please enter recipient email address', 'error');
+                return;
+            }
+
+            try {
+                // Show loading state
+                const composeBtn = document.getElementById('composeBtn');
+                composeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Composing...';
+                composeBtn.disabled = true;
+
+                logEmailMessage('🤖 Starting AI-powered email composition...', 'info');
+                logEmailMessage('📊 Fetching your Notion data for personalization...', 'info');
+
+                // Handle PDF upload if provided
+                if (pdfFile) {
+                    logEmailMessage('📄 Processing uploaded PDF for additional context...', 'info');
+                    pdfContent = await extractPDFContent(pdfFile);
+                    logEmailMessage('✅ PDF content extracted successfully', 'success');
+                }
+
+                // Get email template context if available
+                const templateContext = document.getElementById('emailTemplateContext').value.trim();
+                if (templateContext) {
+                    logEmailMessage('📧 Using email template context from search results...', 'info');
+                }
+
+                // Compose email using AI
+                const requestData = {
+                    prompt: prompt,
+                    recipient_email: recipientEmail,
+                    subject: subject,
+                    pdf_content: pdfContent,
+                    email_template_context: templateContext
+                };
+                
+                console.log('🚀 Sending API request:', requestData);
+                
+                const result = await fetch('/api/user/' + userId + '/compose-email', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestData)
+                });
+
+                console.log('📡 API Response status:', result.status);
+                const emailResult = await result.json();
+                console.log('📡 API Response:', emailResult);
+
+                if (emailResult.success) {
+                    composedEmail = emailResult.email;
+                    
+                    // Display email preview
+                    displayEmailPreview(emailResult.email);
+                    
+                    // Enable send buttons
+                    document.getElementById('sendBtn').disabled = false;
+                    
+                    // Enable batch send button if CSV is also validated
+                    if (csvValidationResult && csvValidationResult.valid) {
+                        document.getElementById('batchSendBtn').disabled = false;
+                        logEmailMessage(`📧 Ready to send batch emails!`, 'success');
+                    }
+                    
+                    console.log('✅ Buttons enabled: sendBtn and batchSendBtn');
+                    
+                    logEmailMessage('✅ Email composed successfully!', 'success');
+                    logEmailMessage('📧 Subject: ' + emailResult.email.subject, 'info');
+                    logEmailMessage('👤 Recipient: ' + emailResult.email.recipient_email, 'info');
+                    logEmailMessage('📝 Body length: ' + emailResult.email.body.length + ' characters', 'info');
+                    
+                    if (emailResult.analysis) {
+                        logEmailMessage('🧠 AI Analysis:', 'info');
+                        logEmailMessage('   - Personalization: ' + (emailResult.analysis.personalization_level || 'High'), 'info');
+                        logEmailMessage('   - Data sources used: ' + (emailResult.analysis.data_sources || 'Notion'), 'info');
+                        logEmailMessage('   - Context quality: ' + (emailResult.analysis.context_quality || 'Good'), 'info');
+                        
+                        // Show writing style analysis
+                        if (emailResult.analysis.writing_style_analysis) {
+                            const style = emailResult.analysis.writing_style_analysis;
+                            logEmailMessage('📊 Writing Style Analysis:', 'info');
+                            logEmailMessage('   - Skills: ' + (style.skills ? style.skills.join(', ') : 'Not identified'), 'info');
+                            logEmailMessage('   - Experience: ' + (style.professional_background?.experience_level || 'Unknown'), 'info');
+                            logEmailMessage('   - Location: ' + (style.professional_background?.location || 'Unknown'), 'info');
+                            logEmailMessage('   - Company: ' + (style.professional_background?.company || 'Unknown'), 'info');
+                            logEmailMessage('   - Writing Style: ' + (style.writing_style?.organization || 'Unknown'), 'info');
+                            logEmailMessage('   - Social Presence: ' + (style.communication_patterns?.social_presence || 'Unknown'), 'info');
+                        }
+                    }
+                    
+                    // Show context analysis if available
+                    if (emailResult.context_analysis) {
+                        const context = emailResult.context_analysis;
+                        logEmailMessage('🔍 Context Sources:', 'info');
+                        // GitHub functionality removed
+                        logEmailMessage('   - Notion: ' + (context.notion_context?.connected ? '✅ Connected' : '❌ Not connected'), 'info');
+                        // Google Docs functionality removed
+                        logEmailMessage('   - PDF: ' + (context.pdf_context?.available ? '✅ Available' : '❌ Not provided'), 'info');
+                        // Search functionality removed
+                        logEmailMessage('   - Total Sources: ' + context.total_context_sources + '/3', 'info');
+                        logEmailMessage('   - Context Quality: ' + context.context_quality, 'info');
+                    }
+                    
+                    showToast('Email composed successfully!', 'success');
+                } else {
+                    throw new Error(emailResult.error || 'Email composition failed');
+                }
+
+            } catch (error) {
+                logEmailMessage('❌ Email composition failed: ' + error.message, 'error');
+                showToast('Email composition failed', 'error');
+            } finally {
+                // Reset button
+                const composeBtn = document.getElementById('composeBtn');
+                composeBtn.innerHTML = '<i class="fas fa-magic"></i> Compose & Preview';
+                composeBtn.disabled = false;
+            }
+        }
+
+        async function extractPDFContent(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        // Convert ArrayBuffer to base64
+                        const arrayBuffer = e.target.result;
+                        const bytes = new Uint8Array(arrayBuffer);
+                        let binary = '';
+                        for (let i = 0; i < bytes.byteLength; i++) {
+                            binary += String.fromCharCode(bytes[i]);
+                        }
+                        const base64 = btoa(binary);
+                        
+                        // Send to backend for processing
+                        uploadAndAnalyzePDF(base64, file.name).then(resolve).catch(reject);
+                    } catch (error) {
+                        reject(new Error('Failed to process PDF file: ' + error.message));
+                    }
+                };
+                reader.onerror = () => reject(new Error('Failed to read PDF file'));
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        async function uploadAndAnalyzePDF(pdfData, fileName) {
+            try {
+                logEmailMessage(`📄 Uploading and analyzing PDF: ${fileName}...`, 'info');
+                
+                const response = await fetch('/api/user/' + userId + '/upload-pdf', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        pdf_data: pdfData
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    logEmailMessage('✅ PDF uploaded and analyzed successfully!', 'success');
+                    logEmailMessage(`📊 PDF Analysis: ${result.pdf_extraction.word_count} words from ${result.pdf_extraction.page_count} pages`, 'info');
+                    
+                    // Display PDF analysis results
+                    if (result.pdf_analysis) {
+                        const analysis = result.pdf_analysis;
+                        logEmailMessage('📄 PDF Content Analysis:', 'info');
+                        logEmailMessage(`   - Type: ${analysis.content_type || 'Unknown'}`, 'info');
+                        logEmailMessage(`   - Purpose: ${analysis.main_purpose || 'Unknown'}`, 'info');
+                        logEmailMessage(`   - Tone: ${analysis.tone || 'Unknown'}`, 'info');
+                        logEmailMessage(`   - Key topics: ${analysis.key_topics ? analysis.key_topics.join(', ') : 'None identified'}`, 'info');
+                    }
+                    
+                    // Return the extracted text for email composition
+                    return result.pdf_extraction.text_preview || "PDF content analyzed successfully";
+                } else {
+                    throw new Error(result.error || 'Failed to analyze PDF');
+                }
+            } catch (error) {
+                logEmailMessage('❌ PDF analysis failed: ' + error.message, 'error');
+                throw error;
+            }
+        }
+
+        function displayEmailPreview(email) {
+            const previewDiv = document.getElementById('emailPreview');
+            
+            // Use HTML body if available, otherwise use plain text with line breaks
+            const emailContent = email.html_body || email.body.replace(/\\n/g, '<br>');
+            
+            // Debug: Log what we're receiving
+            console.log('📧 Email data received:', email);
+            console.log('📧 HTML body available:', !!email.html_body);
+            console.log('📧 Email content to display:', emailContent);
+            
+            const previewHTML = `
+                <div class="email-preview">
+                    <div class="mb-2">
+                        <strong>To:</strong> ${email.recipient_email}
+                    </div>
+                    <div class="mb-2">
+                        <strong>Subject:</strong> ${email.subject}
+                    </div>
+                    <hr>
+                    <div class="email-body" style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+                        ${emailContent}
+                    </div>
+                </div>
+            `;
+            
+            previewDiv.innerHTML = previewHTML;
+            
+            // Debug: Check if bold text is present
+            if (emailContent.includes('<strong>')) {
+                console.log('✅ Bold formatting detected in HTML');
+            } else {
+                console.log('⚠️ No bold formatting found in HTML');
+            }
+        }
+
+        async function testHtmlConversion() {
+            try {
+                console.log('🧪 Testing HTML conversion...');
+                const response = await fetch('/test-html-conversion');
+                const result = await response.json();
+                
+                console.log('🧪 HTML Conversion Test Result:', result);
+                
+                if (result.success) {
+                    // Display the test result in the email preview
+                    const testEmail = {
+                        recipient_email: 'test@example.com',
+                        subject: 'HTML Conversion Test',
+                        body: result.original_text,
+                        html_body: result.html_result
+                    };
+                    
+                    displayEmailPreview(testEmail);
+                    logEmailMessage('🧪 HTML conversion test completed - check preview', 'info');
+                }
+            } catch (error) {
+                console.error('❌ HTML conversion test failed:', error);
+                logEmailMessage('❌ HTML conversion test failed', 'error');
+            }
+        }
+
+        async function testGmailTools() {
+            try {
+                console.log('🧪 Testing Gmail tools...');
+                const response = await fetch('/test-gmail-tools');
+                const result = await response.json();
+                
+                console.log('🧪 Gmail Tools Test Result:', result);
+                
+                if (result.success) {
+                    logEmailMessage(`🧪 Found ${result.total_gmail_tools} Gmail tools`, 'info');
+                    
+                    // Display Gmail tools info
+                    let toolsInfo = 'Available Gmail Tools:\n';
+                    result.gmail_tools.forEach(tool => {
+                        toolsInfo += `• ${tool.slug}: ${tool.name}\n`;
+                        if (tool.parameters && tool.parameters.length > 0) {
+                            toolsInfo += `  Parameters: ${tool.parameters.map(p => p.name).join(', ')}\n`;
+                        }
+                    });
+                    
+                    console.log(toolsInfo);
+                    logEmailMessage('🧪 Gmail tools info logged to console', 'info');
+                } else {
+                    logEmailMessage('❌ Gmail tools test failed: ' + result.error, 'error');
+                }
+            } catch (error) {
+                console.error('❌ Gmail tools test failed:', error);
+                logEmailMessage('❌ Gmail tools test failed', 'error');
+            }
+        }
+
+        async function testGmailConnection() {
+            try {
+                console.log('🧪 Testing Gmail connection...');
+                const response = await fetch('/test-gmail-connection/' + userId);
+                const result = await response.json();
+                
+                console.log('🧪 Gmail Connection Test Result:', result);
+                
+                if (result.success) {
+                    logEmailMessage(`🧪 Gmail Connected: ${result.gmail_connected}`, result.gmail_connected ? 'success' : 'error');
+                    logEmailMessage(`🧪 Available Gmail tools: ${result.total_gmail_tools}`, 'info');
+                    
+                    if (result.gmail_connected) {
+                        showToast('Gmail is connected!', 'success');
+                    } else {
+                        showToast('Gmail is not connected!', 'error');
+                        logEmailMessage('❌ Please connect Gmail first', 'error');
+                    }
+                    
+                    // Show available tools
+                    if (result.gmail_tools && result.gmail_tools.length > 0) {
+                        let toolsInfo = 'Available Gmail Tools:\n';
+                        result.gmail_tools.forEach(tool => {
+                            toolsInfo += `• ${tool.slug}: ${tool.name}\n`;
+                        });
+                        console.log(toolsInfo);
+                    }
+                } else {
+                    logEmailMessage('❌ Gmail connection test failed: ' + result.error, 'error');
+                }
+            } catch (error) {
+                console.error('❌ Gmail connection test failed:', error);
+                logEmailMessage('❌ Gmail connection test failed', 'error');
+            }
+        }
+
+        async function testSendHtmlEmail() {
+            try {
+                console.log('🧪 Testing HTML email sending...');
+                const response = await fetch('/test-send-html-email/' + userId);
+                const result = await response.json();
+                
+                console.log('🧪 HTML Email Send Test Result:', result);
+                
+                if (result.success) {
+                    logEmailMessage('🧪 HTML email send test completed', 'info');
+                    logEmailMessage(`🧪 HTML contains <strong>: ${result.html_test.contains_strong}`, 'info');
+                    logEmailMessage(`🧪 Send result: ${result.send_result.success ? 'Success' : 'Failed'}`, result.send_result.success ? 'success' : 'error');
+                    
+                    if (result.send_result.success) {
+                        showToast('HTML email test sent successfully!', 'success');
+                    } else {
+                        showToast('HTML email test failed: ' + result.send_result.error, 'error');
+                    }
+                } else {
+                    logEmailMessage('❌ HTML email send test failed: ' + result.error, 'error');
+                }
+            } catch (error) {
+                console.error('❌ HTML email send test failed:', error);
+                logEmailMessage('❌ HTML email send test failed', 'error');
+            }
+        }
+
+        async function sendEmail() {
+            console.log('🎯 Send Email function called');
+            console.log('📧 Composed email:', composedEmail);
+            
+            if (!composedEmail) {
+                logEmailMessage('Please compose an email first', 'error');
+                return;
+            }
+
+            try {
+                const sendBtn = document.getElementById('sendBtn');
+                sendBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+                sendBtn.disabled = true;
+
+                logEmailMessage('📤 Sending email via Gmail...', 'info');
+
+                const result = await fetch('/api/user/' + userId + '/send-email', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(composedEmail)
+                });
+
+                const sendResult = await result.json();
+
+                if (sendResult.success) {
+                    logEmailMessage('✅ Email sent successfully!', 'success');
+                    logEmailMessage('📧 Message ID: ' + (sendResult.message_id || 'N/A'), 'info');
+                    logEmailMessage('📅 Sent at: ' + new Date().toLocaleString(), 'info');
+                    
+                    showToast('Email sent successfully!', 'success');
+                    
+                    // Reset form
+                    resetEmailForm();
+                } else {
+                    throw new Error(sendResult.error || 'Failed to send email');
+                }
+
+            } catch (error) {
+                logEmailMessage('❌ Failed to send email: ' + error.message, 'error');
+                showToast('Failed to send email', 'error');
+            } finally {
+                const sendBtn = document.getElementById('sendBtn');
+                sendBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Email';
+                sendBtn.disabled = false;
+            }
+        }
+
+        function resetEmailForm() {
+            document.getElementById('emailPrompt').value = '';
+            document.getElementById('recipientEmail').value = '';
+            document.getElementById('emailSubject').value = '';
+            document.getElementById('emailTemplateContext').value = ''; // Clear research context
+            document.getElementById('pdfUpload').value = '';
+            document.getElementById('emailPreview').innerHTML = '<p class="text-muted">Email preview will appear here after composition...</p>';
+            document.getElementById('sendBtn').disabled = true;
+            document.getElementById('batchSendBtn').disabled = true;
+            composedEmail = null;
+            pdfContent = null;
+        }
+
+        function logEmailMessage(message, type = 'info') {
+            const log = document.getElementById('emailLog');
+            const timestamp = new Date().toLocaleTimeString();
+            const colors = {
+                'info': '#00ff00',
+                'success': '#00ff00',
+                'warning': '#ffff00',
+                'error': '#ff0000'
+            };
+            
+            const logEntry = document.createElement('div');
+            logEntry.style.color = colors[type] || '#00ff00';
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            
+            log.appendChild(logEntry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+
+
+        // PDF Analysis Functions
+        async function analyzePDFContent() {
+            const pdfFile = document.getElementById('pdfAnalysisUpload').files[0];
+            
+            if (!pdfFile) {
+                logPDFMessage('Please select a PDF file to analyze', 'error');
+                return;
+            }
+
+            try {
+                const analyzeBtn = document.getElementById('analyzePdfBtn');
+                analyzeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing...';
+                analyzeBtn.disabled = true;
+
+                logPDFMessage('📄 Starting PDF analysis...', 'info');
+                logPDFMessage(`📁 File: ${pdfFile.name} (${(pdfFile.size / 1024).toFixed(1)} KB)`, 'info');
+
+                // Convert file to base64
+                const base64 = await fileToBase64(pdfFile);
+                
+                // Send to backend for analysis
+                const response = await fetch('/api/user/' + userId + '/upload-pdf', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        pdf_data: base64
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    logPDFMessage('✅ PDF analysis completed successfully!', 'success');
+                    logPDFMessage(`📊 Extracted: ${result.pdf_extraction.word_count} words from ${result.pdf_extraction.page_count} pages`, 'info');
+                    
+                    // Display analysis results
+                    displayPDFAnalysisResults(result);
+                    
+                    // Display extracted text preview
+                    displayPDFTextPreview(result.pdf_extraction.text_preview);
+                    
+                    showToast('PDF analyzed successfully!', 'success');
+                } else {
+                    throw new Error(result.error || 'Failed to analyze PDF');
+                }
+
+            } catch (error) {
+                logPDFMessage('❌ PDF analysis failed: ' + error.message, 'error');
+                showToast('PDF analysis failed', 'error');
+            } finally {
+                const analyzeBtn = document.getElementById('analyzePdfBtn');
+                analyzeBtn.innerHTML = '<i class="fas fa-brain"></i> Analyze PDF';
+                analyzeBtn.disabled = false;
+            }
+        }
+
+        function displayPDFAnalysisResults(result) {
+            const resultsDiv = document.getElementById('pdfAnalysisResults');
+            
+            if (result.pdf_analysis) {
+                const analysis = result.pdf_analysis;
+                let html = '<div class="pdf-analysis-results">';
+                
+                html += '<h5>📄 Content Analysis</h5>';
+                html += `<p><strong>Type:</strong> ${analysis.content_type || 'Unknown'}</p>`;
+                html += `<p><strong>Purpose:</strong> ${analysis.main_purpose || 'Unknown'}</p>`;
+                html += `<p><strong>Target Audience:</strong> ${analysis.target_audience || 'Unknown'}</p>`;
+                html += `<p><strong>Tone:</strong> ${analysis.tone || 'Unknown'}</p>`;
+                html += `<p><strong>Vocabulary Level:</strong> ${analysis.vocabulary_level || 'Unknown'}</p>`;
+                html += `<p><strong>Structure Quality:</strong> ${analysis.structure_quality || 'Unknown'}</p>`;
+                html += `<p><strong>Technical Complexity:</strong> ${analysis.technical_complexity || 'Unknown'}</p>`;
+                
+                if (analysis.key_topics && analysis.key_topics.length > 0) {
+                    html += '<h6>🎯 Key Topics:</h6><ul>';
+                    analysis.key_topics.forEach(topic => {
+                        html += `<li>${topic}</li>`;
+                    });
+                    html += '</ul>';
+                }
+                
+                if (analysis.main_insights && analysis.main_insights.length > 0) {
+                    html += '<h6>💡 Main Insights:</h6><ul>';
+                    analysis.main_insights.forEach(insight => {
+                        html += `<li>${insight}</li>`;
+                    });
+                    html += '</ul>';
+                }
+                
+                if (analysis.author_expertise && analysis.author_expertise.length > 0) {
+                    html += '<h6>👤 Author Expertise:</h6><ul>';
+                    analysis.author_expertise.forEach(expertise => {
+                        html += `<li>${expertise}</li>`;
+                    });
+                    html += '</ul>';
+                }
+                
+                html += `<p><strong>Confidence Level:</strong> ${analysis.confidence_level || 'Unknown'}</p>`;
+                html += '</div>';
+                
+                resultsDiv.innerHTML = html;
+            } else {
+                resultsDiv.innerHTML = '<p class="text-muted">No analysis results available</p>';
+            }
+        }
+
+        function displayPDFTextPreview(text) {
+            const previewDiv = document.getElementById('pdfTextPreview');
+            
+            if (text) {
+                const formattedText = text.replace(/\n/g, '<br>');
+                previewDiv.innerHTML = `<div class="pdf-text-preview">${formattedText}</div>`;
+            } else {
+                previewDiv.innerHTML = '<p class="text-muted">No text preview available</p>';
+            }
+        }
+
+        function clearPDFAnalysis() {
+            document.getElementById('pdfAnalysisUpload').value = '';
+            document.getElementById('pdfAnalysisResults').innerHTML = '<p class="text-muted">PDF analysis results will appear here...</p>';
+            document.getElementById('pdfTextPreview').innerHTML = '<p class="text-muted">Extracted text will appear here...</p>';
+            document.getElementById('pdfAnalysisLog').innerHTML = `
+                <div>📄 PDF Analysis Center</div>
+                <div>📤 Upload a PDF file to analyze</div>
+                <div>🧠 AI will extract text and provide insights</div>
+                <div>📊 Get detailed content analysis</div>
+            `;
+        }
+
+        function logPDFMessage(message, type = 'info') {
+            const log = document.getElementById('pdfAnalysisLog');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            const colors = {
+                'info': '#00ff00',
+                'success': '#00ff00',
+                'warning': '#ffff00',
+                'error': '#ff0000'
+            };
+            
+            const logEntry = document.createElement('div');
+            logEntry.style.color = colors[type] || '#00ff00';
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            
+            log.appendChild(logEntry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const arrayBuffer = e.target.result;
+                        const bytes = new Uint8Array(arrayBuffer);
+                        let binary = '';
+                        for (let i = 0; i < bytes.byteLength; i++) {
+                            binary += String.fromCharCode(bytes[i]);
+                        }
+                        const base64 = btoa(binary);
+                        resolve(base64);
+                    } catch (error) {
+                        reject(new Error('Failed to convert file to base64: ' + error.message));
+                    }
+                };
+                reader.onerror = () => reject(new Error('Failed to read file'));
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // CSV Batch Email Functions
+        let csvData = null;
+        let csvValidationResult = null;
+
+        // Handle recipient type selection
+        document.addEventListener('DOMContentLoaded', function() {
+            const singleEmailRadio = document.getElementById('singleEmail');
+            const csvBatchRadio = document.getElementById('csvBatch');
+            const singleEmailSection = document.getElementById('singleEmailSection');
+            const csvSection = document.getElementById('csvSection');
+
+            singleEmailRadio.addEventListener('change', function() {
+                if (this.checked) {
+                    singleEmailSection.style.display = 'block';
+                    csvSection.style.display = 'none';
+                    document.getElementById('batchSendBtn').disabled = true;
+                    document.getElementById('sendBtn').disabled = false;
+                }
+            });
+
+            csvBatchRadio.addEventListener('change', function() {
+                if (this.checked) {
+                    singleEmailSection.style.display = 'none';
+                    csvSection.style.display = 'block';
+                    document.getElementById('batchSendBtn').disabled = true;
+                    document.getElementById('sendBtn').disabled = true;
+                    
+                    // Enable batch send button if we have both composed email and validated CSV
+                    if (composedEmail && csvValidationResult && csvValidationResult.valid) {
+                        document.getElementById('batchSendBtn').disabled = false;
+                    }
+                }
+            });
+
+            // Handle CSV file upload
+            document.getElementById('csvUpload').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    readCSVFile(file);
+                }
+            });
+        });
+
+        function readCSVFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                csvData = e.target.result;
+                logEmailMessage(`📄 CSV file loaded: ${file.name}`, 'info');
+                document.getElementById('validateCsvBtn').disabled = false;
+            };
+            reader.readAsText(file);
+        }
+
+        async function validateCSV() {
+            if (!csvData) {
+                logEmailMessage('Please upload a CSV file first', 'error');
+                return;
+            }
+
+            try {
+                const validateBtn = document.getElementById('validateCsvBtn');
+                validateBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Validating...';
+                validateBtn.disabled = true;
+
+                logEmailMessage('🔍 Validating CSV format...', 'info');
+
+                const response = await fetch(`/api/user/${userId}/validate-csv`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        csv_data: csvData
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    csvValidationResult = result.validation;
+                    displayCSVValidationResult(result.validation);
+                    
+                    if (result.validation.valid) {
+                        // Only enable batch send button if we have a composed email
+                        if (composedEmail) {
+                            document.getElementById('batchSendBtn').disabled = false;
+                            logEmailMessage(`✅ CSV validated: ${result.validation.valid_emails_count} valid emails found`, 'success');
+                            logEmailMessage(`📧 Ready to send batch emails!`, 'success');
+                        } else {
+                            logEmailMessage(`✅ CSV validated: ${result.validation.valid_emails_count} valid emails found`, 'success');
+                            logEmailMessage(`📝 Please compose an email first using "Compose & Preview"`, 'info');
+                        }
+                    } else {
+                        logEmailMessage(`❌ CSV validation failed: ${result.validation.error}`, 'error');
+                    }
+                } else {
+                    logEmailMessage(`❌ Validation failed: ${result.error}`, 'error');
+                }
+
+            } catch (error) {
+                logEmailMessage(`❌ Validation error: ${error.message}`, 'error');
+            } finally {
+                const validateBtn = document.getElementById('validateCsvBtn');
+                validateBtn.innerHTML = '<i class="fas fa-check"></i> Validate CSV';
+                validateBtn.disabled = false;
+            }
+        }
+
+        function displayCSVValidationResult(validation) {
+            const resultDiv = document.getElementById('csvValidationResult');
+            
+            if (validation.valid) {
+                resultDiv.innerHTML = `
+                    <div class="alert alert-success">
+                        <h6>✅ CSV Validation Successful</h6>
+                        <p><strong>Valid Emails:</strong> ${validation.valid_emails_count}</p>
+                        <p><strong>Total Rows:</strong> ${validation.total_rows}</p>
+                        ${validation.invalid_rows_count > 0 ? `<p><strong>Invalid Rows:</strong> ${validation.invalid_rows_count}</p>` : ''}
+                    </div>
+                `;
+            } else {
+                resultDiv.innerHTML = `
+                    <div class="alert alert-danger">
+                        <h6>❌ CSV Validation Failed</h6>
+                        <p>${validation.error}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function downloadCSVTemplate() {
+            const template = 'name,email\nJohn Doe,john@example.com\nJane Smith,jane@example.com\nBob Wilson,bob@example.com';
+            const blob = new Blob([template], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'email_recipients_template.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+        }
+
+        async function sendBatchEmails() {
+            console.log('🎯 Send Batch Emails function called');
+            console.log('📊 CSV Data:', csvData);
+            console.log('✅ CSV Validation:', csvValidationResult);
+            console.log('📧 Composed Email:', composedEmail);
+            
+            if (!csvData || !csvValidationResult || !csvValidationResult.valid) {
+                logEmailMessage('Please upload and validate a CSV file first', 'error');
+                return;
+            }
+
+            // Check if we have a composed email template
+            if (!composedEmail) {
+                logEmailMessage('Please compose an email first using the "Compose & Preview" button', 'error');
+                return;
+            }
+
+            const prompt = document.getElementById('emailPrompt').value.trim();
+            const subject = document.getElementById('emailSubject').value.trim();
+            const templateContext = document.getElementById('emailTemplateContext').value.trim();
+
+            try {
+                const batchBtn = document.getElementById('batchSendBtn');
+                batchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending Batch...';
+                batchBtn.disabled = true;
+
+                logEmailMessage('📧 Starting batch email sending...', 'info');
+                logEmailMessage(`📊 Sending to ${csvValidationResult.valid_emails_count} recipients in batches...`, 'info');
+
+                // Use the existing composed email template
+                const response = await fetch(`/api/user/${userId}/send-batch-emails`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        csv_data: csvData,
+                        subject: composedEmail.subject, // Use the composed email subject
+                        pdf_content: pdfContent || '',
+                        email_template_context: templateContext,
+                        batch_size: 12,
+                        use_existing_template: true, // Flag to use existing template
+                        template_body: composedEmail.body, // The existing template body
+                        template_html_body: composedEmail.html_body // The existing template HTML body
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    logEmailMessage(`✅ Batch emails completed!`, 'success');
+                    logEmailMessage(`📧 Sent: ${result.sent_emails.length} emails`, 'success');
+                    logEmailMessage(`❌ Failed: ${result.failed_emails.length} emails`, result.failed_emails.length > 0 ? 'warning' : 'success');
+                    logEmailMessage(`📊 Total batches: ${result.total_batches}`, 'info');
+                    
+                    // Show optimization details
+                    if (result.optimization) {
+                        const opt = result.optimization;
+                        logEmailMessage(`🚀 Optimization: ${opt.gemini_calls} Gemini calls, ${opt.template_reused} templates reused`, 'info');
+                        logEmailMessage(`📧 Template source: ${opt.template_source}`, 'info');
+                    }
+                    
+                    // Display detailed results
+                    displayBatchResults(result);
+                } else {
+                    logEmailMessage(`❌ Batch sending failed: ${result.error}`, 'error');
+                }
+
+            } catch (error) {
+                logEmailMessage(`❌ Batch sending error: ${error.message}`, 'error');
+            } finally {
+                const batchBtn = document.getElementById('batchSendBtn');
+                batchBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Batch Emails';
+                batchBtn.disabled = false;
+            }
+        }
+
+        function displayBatchResults(result) {
+            const resultDiv = document.getElementById('csvValidationResult');
+            
+            let html = `
+                <div class="alert alert-info">
+                    <h6>📊 Batch Email Results</h6>
+                    <p><strong>Total Recipients:</strong> ${result.total_recipients}</p>
+                    <p><strong>Successfully Sent:</strong> ${result.sent_emails.length}</p>
+                    <p><strong>Failed:</strong> ${result.failed_emails.length}</p>
+                    <p><strong>Total Batches:</strong> ${result.total_batches}</p>
+                </div>
+            `;
+
+            if (result.failed_emails.length > 0) {
+                html += `
+                    <div class="alert alert-warning">
+                        <h6>❌ Failed Emails</h6>
+                        <ul>
+                            ${result.failed_emails.map(email => `<li>${email}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+
+            resultDiv.innerHTML = html;
+        }
+        
+        // Debug function to check button states
+        function checkButtonStates() {
+            console.log('🔍 Checking button states:');
+            console.log('📧 Composed Email:', composedEmail ? 'Available' : 'Not available');
+            console.log('📊 CSV Data:', csvData ? 'Available' : 'Not available');
+            console.log('✅ CSV Validation:', csvValidationResult ? 'Available' : 'Not available');
+            console.log('🔘 Send Button Disabled:', document.getElementById('sendBtn').disabled);
+            console.log('🔘 Batch Send Button Disabled:', document.getElementById('batchSendBtn').disabled);
+        }
+        
+        // Call this function when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            checkButtonStates();
+        });
+    </script>
+</body>
+</html> 

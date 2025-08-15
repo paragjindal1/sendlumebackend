@@ -1,0 +1,9 @@
+flask
+requests
+composio
+openai
+google-generativeai
+sentence-transformers
+PyPDF2
+python-dotenv
+numpy
