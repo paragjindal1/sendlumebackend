@@ -6,6 +6,14 @@ export const protectedRoutes = async (req, res, next) => {
     // Service-to-service auth using API key (for Python -> Node calls)
     const authHeader = req.headers.authorization || "";
     const serviceKey = process.env.SERVICE_API_KEY;
+    
+    // Debug logging for service auth
+    console.log(`[auth] Service auth attempt:`);
+    console.log(`   Auth header: ${authHeader}`);
+    console.log(`   Service key from env: ${serviceKey ? 'SET' : 'NOT SET'}`);
+    console.log(`   Service key value: ${serviceKey}`);
+    console.log(`   Headers:`, req.headers);
+    
     if (authHeader.startsWith("Bearer ") && serviceKey && authHeader.split(" ")[1] === serviceKey) {
       console.log("[auth] Service key accepted");
       const userId = req.headers["x-user-id"];
