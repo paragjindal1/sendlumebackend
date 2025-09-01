@@ -7,39 +7,40 @@ from datetime import datetime
 from flask import Flask, request, jsonify, render_template, redirect, url_for, flash, session
 import requests
 from composio import Composio
-from routes import create_api_blueprint
+# Routes moved to routes.py - will be imported in main()
 import openai
 import google.generativeai as genai
 import re
 import numpy as np
 try:
     from sentence_transformers import SentenceTransformer
-except Exception:
+    print("✅ sentence-transformers imported successfully")
+except ImportError as e:
+    print(f"⚠️ sentence-transformers not found: {e}")
+    print("💡 Installing with: pip install sentence-transformers")
+    SentenceTransformer = None
+except Exception as e:
+    print(f"⚠️ Error importing sentence-transformers: {e}")
+    print("💡 Try: pip install --upgrade sentence-transformers")
     SentenceTransformer = None
 import PyPDF2
 import io
 import base64 
-# Load environment variables from .env file
-from dotenv import load_dotenv
-load_dotenv()
+# API Keys loaded from .env file
 
-# API Keys from environment variables
-API_KEYS = {
-    "COMPOSIO_API_KEY": os.getenv("COMPOSIO_API_KEY"),
-    "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY"),
-    "GEMINI_API_KEY": os.getenv("GEMINI_API_KEY")
-}
-
-# Validate that required API keys are present
-missing_keys = [key for key, value in API_KEYS.items() if not value]
-if missing_keys:
-    raise ValueError(f"Missing required environment variables: {', '.join(missing_keys)}. Please check your .env file.")
-
-# Configuration from environment variables
+# Configuration
 CONFIG = {
-    "SUPPORTED_APPS": os.getenv("SUPPORTED_APPS", "notion").split(","),
+    "SUPPORTED_APPS": ["notion"],
     "AUTH_CONFIG_IDS": {
-        "notion": os.getenv("AUTH_CONFIG_IDS_NOTION", "ac_HNnMMq5ZoIad"),
+        # ✅ GREAT! You've started adding auth config IDs
+        # 🔧 Fix: Add quotes around auth config IDs and complete the setup
+        # 📖 Guide: https://docs.composio.dev/docs/custom-auth-configs
+        "notion": "ac_HNnMMq5ZoIad",                 # ⚠️ TODO: Add your Notion auth config ID
+        #
+        # To get missing auth config IDs:
+        # 1. Visit https://app.composio.dev/apps
+        # 2. Click on Notion → "Setup Integration" 
+        # 3. Choose OAuth2 → Configure → Copy auth config ID
     },
     "RETRY_CONFIG": {
         "max_retries": 3,
@@ -57,305 +58,192 @@ CONFIG = {
 # Writing Style Fingerprint TTL (7 days)
 STYLE_FINGERPRINT_TTL_SECONDS = 7 * 24 * 60 * 60
 
-# Embedding-based context selection config
-EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
-TOP_K_CONTEXT_CHUNKS = 15  # Increased from 8 to capture more context
-MAX_CONTEXT_CHARS = 4000   # Increased from 1800 to allow more content
-CONTEXT_CHUNK_SIZE = 800   # Increased from 600 for better context chunks
-CONTEXT_CHUNK_OVERLAP = 150 # Increased from 80 for better continuity
+# Import chunking functionality from Chunking.py
+from Chunking import (
+    EMBEDDING_MODEL_NAME, TOP_K_CONTEXT_CHUNKS, MAX_CONTEXT_CHARS,
+    CONTEXT_CHUNK_SIZE, CONTEXT_CHUNK_OVERLAP, MIN_SIMILARITY_THRESHOLD,
+    CONTEXT_PLACEMENT, MAX_PROMPT_LENGTH, CONTEXT_PRIORITY_WEIGHTS,
+    ComposioSaaSManager as ChunkingManager
+)
 
-# Set up API keys
-os.environ["COMPOSIO_API_KEY"] = API_KEYS["COMPOSIO_API_KEY"]
-openai.api_key = API_KEYS["OPENAI_API_KEY"]
-genai.configure(api_key=API_KEYS["GEMINI_API_KEY"])
+# Import email research functionality from Searching.py
+from Searching import EmailResearchManager
+
+# Set up API keys from environment variables
+openai.api_key = os.getenv("OPENAI_API_KEY")
+genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
 # Initialize Flask app
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "your-secret-key-change-in-production")
+app.secret_key = 'your-secret-key-change-in-production'
 
 # Add CORS support for frontend integration
 @app.after_request
 def after_request(response):
     """Add CORS headers to all responses"""
-    # Get the origin from request headers
-    origin = request.headers.get('Origin', '')
+    # Check if we're in development mode
+    is_development = os.getenv('FLASK_ENV') == 'development' or app.debug
     
-    # Allow specific origins
-    allowed_origins = [
-        'http://localhost:3000',           # Local development
-        'https://www.sendlume.com',        # Production frontend
-        'https://sendlume.com',            # Production frontend (without www)
-        'https://sendlumetrial.vercel.app' # Vercel deployment
-    ]
+    # Only add CORS headers if they don't already exist
+    if 'Access-Control-Allow-Origin' not in response.headers:
+        if is_development:
+            # In development, allow all origins
+            origin = request.headers.get('Origin')
+            if origin:
+                response.headers['Access-Control-Allow-Origin'] = origin
+            print(f"🔧 DEV MODE: Allowing origin: {origin}")
+        else:
+            # In production, use allowed origins
+            allowed_origins = os.getenv('ALLOWED_ORIGINS', 'http://localhost:3000,https://sendlume.netlify.app,https://sendlume.vercel.app,https://sendlume.com,https://www.sendlume.com').split(',')
+            origin = request.headers.get('Origin')
+            
+            if origin in allowed_origins:
+                response.headers['Access-Control-Allow-Origin'] = origin
+                print(f"🔧 PROD MODE: Allowing origin: {origin}")
+            else:
+                print(f"🔧 PROD MODE: Blocking origin: {origin}")
     
-    # Check if origin is allowed
-    if origin in allowed_origins:
-        response.headers.add('Access-Control-Allow-Origin', origin)
-        response.headers.add('Access-Control-Allow-Credentials', 'true')
-    
-    # Add other CORS headers
-    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Requested-With')
-    response.headers.add('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS,PATCH')
-    response.headers.add('Access-Control-Max-Age', '86400')  # 24 hours
-    
-    # Handle preflight requests
-    if request.method == 'OPTIONS':
-        print(f"🔧 CORS Preflight: {request.method} {request.path} from {origin}")
-        return response
+    # Only add other CORS headers if they don't exist
+    if 'Access-Control-Allow-Headers' not in response.headers:
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type,Authorization,x-user-id'
+    if 'Access-Control-Allow-Methods' not in response.headers:
+        response.headers['Access-Control-Allow-Methods'] = 'GET,POST,PUT,DELETE,OPTIONS'
+    if 'Access-Control-Allow-Credentials' not in response.headers:
+        response.headers['Access-Control-Allow-Credentials'] = 'true'
     
     # Debug logging for CORS requests
-    print(f"🌐 CORS Request: {request.method} {request.path} from {origin}")
+    if request.method == 'OPTIONS':
+        print(f"🔧 CORS Preflight: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
+    else:
+        print(f"🌐 CORS Request: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
     
     return response
 
 # Preflight handler removed - now handled in each endpoint
 
 # External Node API configuration (for analysis storage and email)
-# Try to load from python.env file if env vars not set
-try:
-    with open('python.env', 'r') as f:
-        for line in f:
-            if '=' in line and not line.startswith('#'):
-                key, value = line.strip().split('=', 1)
-                if key not in os.environ:
-                    os.environ[key] = value
-except FileNotFoundError:
-    pass
+# Load from .env file (standard practice)
+from dotenv import load_dotenv
+load_dotenv()  # Load .env file automatically
 
-NODE_API_BASE = os.getenv("NODE_API_BASE", "http://localhost:3001")
+NODE_API_BASE = os.getenv("NODE_API_BASE", "https://sendlume-backend.vercel.app")
 NODE_API_KEY = os.getenv("NODE_API_KEY", "")  # same as Node SERVICE_API_KEY
 
 print(f"🔧 Python startup: NODE_API_BASE={NODE_API_BASE}")
 print(f"🔧 Python startup: NODE_API_KEY set={bool(NODE_API_KEY)}")
+print(f"🔧 Python startup: NODE_API_KEY value: '{NODE_API_KEY}'")
+print(f"🔧 Python startup: NODE_API_KEY length: {len(NODE_API_KEY)}")
 
-def _node_headers(user_id: Optional[str] = None) -> Dict[str, str]:
-    headers = {"Content-Type": "application/json"}
-    if NODE_API_KEY:
-        headers["Authorization"] = f"Bearer {NODE_API_KEY}"
-    if user_id:
-        headers["x-user-id"] = user_id
-    return headers
+# Debug environment variables
+print("🔍 Environment variables check:")
+print(f"   COMPOSIO_API_KEY: {'Set' if os.getenv('COMPOSIO_API_KEY') else 'Missing'}")
+print(f"   OPENAI_API_KEY: {'Set' if os.getenv('OPENAI_API_KEY') else 'Missing'}")
+print(f"   GEMINI_API_KEY: {'Set' if os.getenv('GEMINI_API_KEY') else 'Missing'}")
+print(f"   NODE_API_KEY: {'Set' if NODE_API_KEY else 'Missing'}")
+print(f"   NODE_API_BASE: {'Set' if NODE_API_BASE else 'Missing'}")
 
-def node_save_analysis(user_id: str, analysis: Dict[str, Any]) -> Dict[str, Any]:
-    """Save AI analysis to Node → Mongo cache for the given user."""
-    url = f"{NODE_API_BASE}/api/analyze/save-analysis"
-    payload = {"analysis": analysis}
-    headers = _node_headers(user_id)
-    # Debug info
-    print("🔍 DEBUG save-analysis: Calling Node API")
-    print(f"   URL: {url}")
-    print(f"   Headers: {headers}")
-    try:
-        response = requests.post(url, json=payload, headers=headers, timeout=30)
-        print(f"   Response status: {response.status_code}")
-        if response.status_code != 200:
-            print(f"   Response text: {response.text}")
-        response.raise_for_status()
-        return response.json()
-    except Exception as e:
-        print(f"❌ save-analysis request failed: {e}")
-        raise
-
-def node_send_email(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Forward email sending to Node API (stores send log in Mongo).
-    Requires payload to include user_id.
-    """
-    user_id = payload.get("user_id")
-    url = f"{NODE_API_BASE}/api/analyze/send-email"
-    headers = _node_headers(user_id)
-    body = {
-        "recipient_email": payload.get("recipient_email"),
-        "subject": payload.get("subject"),
-        "body": payload.get("body"),
-        "html_body": payload.get("html_body"),
-        # optional provider override: "nodemailer" | "composio"
-        "provider": payload.get("provider"),
-    }
-    
-    # Debug info
-    print(f"🔍 DEBUG: Calling Node API")
-    print(f"   URL: {url}")
-    print(f"   Headers: {headers}")
-    print(f"   Body: {body}")
-    print(f"   NODE_API_KEY set: {bool(NODE_API_KEY)}")
-    print(f"   user_id: {user_id}")
-    
-    response = requests.post(url, json=body, headers=headers, timeout=30)
-    print(f"   Response status: {response.status_code}")
-    if response.status_code != 200:
-        print(f"   Response text: {response.text}")
-    response.raise_for_status()
-    return response.json()
+# Import Node API functions from Chunking.py
+from Chunking import _node_headers, node_save_analysis, node_send_email
 
 class ComposioSaaSManager:
     """SaaS Application Manager with proper Composio authentication"""
     
     def __init__(self):
         # Use the correct Composio import from documentation
-        self.composio = Composio(api_key=API_KEYS["COMPOSIO_API_KEY"])
+        self.composio = Composio(api_key=os.getenv("COMPOSIO_API_KEY"))
         # FIXED: Using Gemini Flash 1.5 instead of OpenAI (API invalid)
         # In-memory cache for user writing style fingerprints
         self._writing_style_fingerprint_cache: Dict[str, Dict[str, Any]] = {}
         self._style_fingerprint_ttl_seconds: int = STYLE_FINGERPRINT_TTL_SECONDS
         # Lazy-initialized embedding model
         self._embedding_model = None
+        # Initialize email research manager
+        self.email_research = EmailResearchManager()
+    
+    def _infer_email_type_from_prompt(self, prompt: str) -> str:
+        """Infer email type from user prompt for research purposes"""
+        prompt_lower = prompt.lower()
+        
+        if any(word in prompt_lower for word in ["follow up", "followup", "check in", "checkin"]):
+            return "follow_up"
+        elif any(word in prompt_lower for word in ["thank", "appreciation", "grateful"]):
+            return "thank_you"
+        elif any(word in prompt_lower for word in ["meeting", "call", "discussion", "schedule"]):
+            return "meeting"
+        elif any(word in prompt_lower for word in ["proposal", "idea", "suggestion", "collaboration"]):
+            return "proposal"
+        elif any(word in prompt_lower for word in ["question", "help", "advice", "wondering"]):
+            return "question"
+        else:
+            return "general"
 
     def _ensure_embedding_model(self):
         """Lazily load the sentence-transformers embedding model."""
         if self._embedding_model is None:
             if SentenceTransformer is None:
-                raise RuntimeError("sentence-transformers not installed. Please add it to requirements.")
-            print(f"🧠 Loading embedding model: {EMBEDDING_MODEL_NAME} ...")
-            self._embedding_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-            print("✅ Embedding model loaded")
+                print("⚠️ sentence-transformers not available - using basic text processing")
+                print("💡 To enable intelligent ranking, install: pip install sentence-transformers")
+                return None
+            try:
+                print(f"🧠 Loading embedding model: {EMBEDDING_MODEL_NAME} ...")
+                self._embedding_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
+                print("✅ Embedding model loaded")
+            except Exception as e:
+                print(f"⚠️ Error loading embedding model: {e}")
+                print("💡 Falling back to basic text processing")
+                return None
 
+
+    
     def _chunk_text(self, text: str, source: str, chunk_size: int = CONTEXT_CHUNK_SIZE, overlap: int = CONTEXT_CHUNK_OVERLAP) -> List[Dict[str, Any]]:
-        """Chunk long text with overlap; returns list of {text, source, index}."""
-        if not text:
-            return []
-        cleaned = text.strip()
-        if not cleaned:
-            return []
-        chunks: List[Dict[str, Any]] = []
-        start = 0
-        index = 0
-        while start < len(cleaned):
-            end = min(start + chunk_size, len(cleaned))
-            chunk_text = cleaned[start:end]
-            chunks.append({"text": chunk_text, "source": source, "index": index})
-            if end >= len(cleaned):
-                break
-            start = end - overlap
-            if start < 0:
-                start = 0
-            index += 1
-        return chunks
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._chunk_text(text, source, chunk_size, overlap)
 
     def _embed_texts(self, texts: List[str]) -> np.ndarray:
         """Embed a list of texts to vectors (n, d)."""
-        self._ensure_embedding_model()
-        embeddings = self._embedding_model.encode(texts, normalize_embeddings=True)
-        return np.array(embeddings)
+        if self._ensure_embedding_model() is None:
+            print("⚠️ Using basic text processing (no intelligent ranking)")
+            # Fallback: return simple array with text lengths as features
+            return np.array([[len(text)] for text in texts])
+        
+        try:
+            embeddings = self._embedding_model.encode(texts, normalize_embeddings=True)
+            return np.array(embeddings)
+        except Exception as e:
+            print(f"⚠️ Embedding failed: {e} - using basic fallback")
+            # Fallback: return simple array with text lengths as features
+            return np.array([[len(text)] for text in texts])
 
     def _rank_relevant_chunks(self, query: str, chunks: List[Dict[str, Any]], top_k: int = TOP_K_CONTEXT_CHUNKS, max_chars: int = MAX_CONTEXT_CHARS) -> List[Dict[str, Any]]:
-        """Rank chunks by cosine similarity to query; return top chunks within char budget."""
-        if not chunks:
-            return []
-        try:
-            texts = [c["text"] for c in chunks]
-            chunk_vecs = self._embed_texts(texts)
-            query_vec = self._embed_texts([query])[0]
-            # Cosine with normalized embeddings is dot product
-            scores = np.dot(chunk_vecs, query_vec)
-            ranked = sorted(zip(chunks, scores), key=lambda x: float(x[1]), reverse=True)
-            selected: List[Dict[str, Any]] = []
-            total_chars = 0
-            for c, s in ranked[: max(top_k, len(ranked))]:
-                if total_chars + len(c["text"]) > max_chars:
-                    continue
-                c_copy = dict(c)
-                c_copy["score"] = float(s)
-                selected.append(c_copy)
-                total_chars += len(c["text"])
-                if len(selected) >= top_k:
-                    break
-            return selected
-        except Exception as e:
-            print(f"⚠️ Embedding ranking failed ({str(e)}). Falling back to prompt-token overlap scoring.")
-            # Fallback strictly based on user prompt tokens (no predefined keywords)
-            def tokenize(text: str) -> List[str]:
-                return re.findall(r"[a-zA-Z0-9']+", (text or "").lower())
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._rank_relevant_chunks(query, chunks, top_k, max_chars)
 
-            query_tokens = set(tokenize(query))
-            ranked_with_scores: List[Dict[str, Any]] = []
-            for chunk in chunks:
-                text = chunk.get("text", "")
-                tokens = set(tokenize(text))
-                # Overlap score normalized by chunk length (rough)
-                overlap = len(query_tokens & tokens)
-                length_penalty = max(1.0, len(text) / 600.0)
-                score = overlap / length_penalty
-                c_copy = dict(chunk)
-                c_copy["score"] = float(score)
-                ranked_with_scores.append(c_copy)
+    def _monitor_context_quality(self, prompt: str, context: str, final_prompt: str) -> Dict[str, Any]:
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._monitor_context_quality(prompt, context, final_prompt)
 
-            ranked_with_scores.sort(key=lambda x: x.get("score", 0.0), reverse=True)
-            selected: List[Dict[str, Any]] = []
-            total_chars = 0
-            for c in ranked_with_scores:
-                if total_chars + len(c.get("text", "")) > max_chars:
-                    continue
-                selected.append(c)
-                total_chars += len(c.get("text", ""))
-                if len(selected) >= top_k:
-                    break
-            return selected
+    def _inject_intelligent_context(self, user_prompt: str, available_context: Dict[str, Any]) -> str:
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._inject_intelligent_context(user_prompt, available_context)
 
     def _infer_email_type(self, prompt_text: str) -> str:
-        """Heuristic classifier for email type based on prompt keywords."""
-        text = (prompt_text or "").lower()
-        if any(k in text for k in ["apply", "application", "resume", "cover letter", "job", "position"]):
-            return "job_application"
-        if any(k in text for k in ["connect", "network", "introduce", "introduction", "reach out"]):
-            return "connection"
-        if any(k in text for k in ["proposal", "sales", "offer", "pitch", "pricing", "demo"]):
-            return "business_proposal"
-        if any(k in text for k in ["bug", "issue", "error", "support", "help", "technical", "api", "docs"]):
-            return "technical_inquiry"
-        return "general"
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._infer_email_type(prompt_text)
 
     def _select_template_for_type(self, email_type: str) -> str:
-        """Return a template id/name for the given email type."""
-        mapping = {
-            "job_application": "template_job_application_minimal",
-            "connection": "template_connection_brief",
-            "business_proposal": "template_business_value",
-            "technical_inquiry": "template_technical_clarity",
-            "general": "template_general_crisp",
-        }
-        return mapping.get(email_type, "template_general_crisp")
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._select_template_for_type(email_type)
 
     def _create_email_plan(self, prompt_text: str, style_fp: Dict[str, Any], selected_chunks: List[Dict[str, Any]], recipient_email: str, subject: str) -> Dict[str, Any]:
-        """Create a lightweight, dynamic plan for the email generation."""
-        email_type = self._infer_email_type(prompt_text)
-        template_id = self._select_template_for_type(email_type)
-        tone = style_fp.get("writing_tone", "Professional")
-        approach = style_fp.get("communication_approach", "Direct")
-        vocab = style_fp.get("vocabulary_style", "Standard")
-
-        # Pull brief context points from top chunks
-        context_points: List[str] = []
-        for c in selected_chunks[:5]:
-            txt = c.get("text", "").strip()
-            if not txt:
-                continue
-            # Use first sentence or up to 140 chars
-            first_period = txt.find(".")
-            snippet = txt[: first_period + 1] if 0 <= first_period <= 140 else txt[:140]
-            if len(snippet) < len(txt):
-                snippet = snippet.rstrip() + ("..." if not snippet.endswith("...") else "")
-            context_points.append(f"{c.get('source', 'Context')}: {snippet}")
-
-        plan: Dict[str, Any] = {
-            "email_type": email_type,
-            "template": template_id,
-            "tone": tone,
-            "communication_approach": approach,
-            "vocabulary": vocab,
-            "target_length_words": "50-150",
-            "structure": {
-                "greeting_style": style_fp.get("greeting_preferences", "Professional, warm"),
-                "opening_goal": "Establish purpose and relevance in 1-2 sentences",
-                "body_points": context_points[:3],
-                "closing_goal": "Reiterate value and suggest next step",
-                "cta_style": "Clear, low-friction call to action",
-                "signature_style": style_fp.get("closing_preferences", "Professional sign-off")
-            },
-            "selected_context_sources": [c.get("source", "Context") for c in selected_chunks[:8]],
-            "subject_hint": subject or "[Generate professional subject]",
-            "recipient_email": recipient_email,
-        }
-        return plan
+        """Delegate to Chunking.py implementation"""
+        chunking_manager = ChunkingManager()
+        return chunking_manager._create_email_plan(prompt_text, style_fp, selected_chunks, recipient_email, subject)
     
     def _extract_accounts_from_response(self, response) -> List:
         """Safely extract accounts list from Composio response object"""
@@ -713,9 +601,7 @@ class ComposioSaaSManager:
                 toolkits=connected_toolkits,
                 limit=1000  # Increased limit to see more tools
             )
-            
 
-            
             return {
                 "success": True,
                 "tools": tools,
@@ -770,10 +656,6 @@ class ComposioSaaSManager:
                 "tools": []
             }
 
-
-    
-
-    
     def execute_tool_action(self, user_id: str, tool_name: str, parameters: Dict) -> Dict:
         """Execute tool action for authenticated user using Gemini Flash 1.5"""
         try:
@@ -886,8 +768,6 @@ Provide detailed analysis with actionable insights.
                 "ai_model": "gemini-1.5-flash",
                 "note": "OpenAI API was invalid, using Gemini Flash 1.5 as fallback"
             }
-
-
 
     def fetch_user_data_from_notion(self, user_id: str) -> Dict:
         """Fetch user information from Notion for personalization"""
@@ -1143,8 +1023,6 @@ Provide detailed analysis with actionable insights.
                 "data": {}
             }
 
-
-
     def extract_text_from_pdf(self, pdf_file_data: str) -> Dict:
         """Extract text content from PDF file data (base64 encoded)"""
         try:
@@ -1398,9 +1276,7 @@ Provide detailed, specific analysis based on the actual content.
             
             # Extract actual text content from user's connected apps
             content_samples = []
-            
 
-            
                         # Extract Notion content (page titles, content snippets, and detailed content)
             notion_data = user_data.get("notion", {})
             if notion_data and isinstance(notion_data, dict):
@@ -1514,9 +1390,7 @@ Provide detailed, specific analysis based on the actual content.
                                 "type": "database_title"
                             })
                             print(f"✅ Notion database title added: '{db_title}'")
-            
 
-            
             # FIXED: Extract PDF content for writing style analysis
             if pdf_content and len(pdf_content.strip()) > 10:
                 print(f"📄 DEBUG: Extracting PDF content for writing style analysis...")
@@ -1847,9 +1721,7 @@ IMPORTANT: Analyze their ACTUAL writing patterns from the provided content. Focu
             print(f"🔍 SEARCH QUERY: Not available (search functionality removed)")
             print(f"🌐 SEARCH CONTEXT LENGTH: 0 characters (search functionality removed)")
             print(f"📧 EMAIL TEMPLATE CONTEXT LENGTH: {len(email_template_context) if email_template_context else 0} characters")
-            
 
-            
             # Notion Context Analysis
             print(f"\n📋 NOTION CONTEXT:")
             if notion_data and notion_data.get("success"):
@@ -1930,9 +1802,7 @@ IMPORTANT: Analyze their ACTUAL writing patterns from the provided content. Focu
             else:
                 print(f"   ❌ Notion Connected: NO")
                 print(f"   🔍 Error: {notion_data.get('error', 'Unknown error') if notion_data else 'No data'}")
-            
 
-            
             # PDF Context Analysis
             print(f"\n📄 PDF CONTEXT:")
             if pdf_content:
@@ -1984,142 +1854,150 @@ IMPORTANT: Analyze their ACTUAL writing patterns from the provided content. Focu
             print("🔍 END OF CONTEXT ANALYSIS")
             print("="*80 + "\n")
             
-            # Build embedding-driven context with improved content capture
+            # Build embedding-driven context strictly driven by user prompt relevance
             context_chunks: List[Dict[str, Any]] = []
             
-            # Notion detailed content - capture more pages
+            # PRIORITY 1: Contact/Profile Information (highest priority)
             try:
                 detailed = context_data["notion"].get("detailed_pages_content", []) if isinstance(context_data.get("notion"), dict) else []
-                print(f"🔍 Processing {len(detailed)} Notion pages for context...")
-                
-                for i, item in enumerate(detailed[:12]):  # Increased from 8 to 12
+                for i, item in enumerate(detailed):
                     if item.get("success") and item.get("content"):
                         page_title = item.get("title", f"Notion Page {i+1}")
                         content = item["content"]
-                        print(f"   📄 Page {i+1}: {page_title} ({len(content)} chars)")
                         
-                        # Create larger chunks for better context
-                        chunks = self._chunk_text(content, source=f"Notion:{page_title}", chunk_size=1000, overlap=200)
+                        # Boost priority for contact/profile pages
+                        priority = 1.0
+                        if any(keyword in page_title.lower() for keyword in ['profile', 'contact', 'about', 'bio', 'linkedin']):
+                            priority = 2.0  # Double priority for contact info
+                        elif any(keyword in content.lower() for keyword in ['email', 'phone', 'linkedin', 'company', 'role', 'position']):
+                            priority = 1.5  # Higher priority for content with contact details
+                        
+                        chunks = self._chunk_text(content, source=f"Notion:{page_title}")
+                        for chunk in chunks:
+                            chunk["priority"] = priority
                         context_chunks.extend(chunks)
-                        print(f"      ✅ Added {len(chunks)} chunks")
-            except Exception as e:
-                print(f"⚠️ Error processing Notion content: {e}")
-            
-            # PDF content - capture more content
+            except Exception:
+                pass
+            # PRIORITY 2: PDF Content (brand context, Urban Roots info)
             if pdf_content:
-                print(f"📄 Processing PDF content ({len(pdf_content)} chars)...")
-                pdf_chunks = self._chunk_text(pdf_content, source="PDF", chunk_size=1000, overlap=200)
+                pdf_chunks = self._chunk_text(pdf_content, source="PDF")
+                for chunk in pdf_chunks:
+                    # Boost priority for brand-related content
+                    if any(keyword in chunk["text"].lower() for keyword in ['urban roots', 'brand', 'company', 'mission', 'values', 'video', 'content']):
+                        chunk["priority"] = 1.8  # High priority for brand context
+                    else:
+                        chunk["priority"] = 1.0
                 context_chunks.extend(pdf_chunks)
-                print(f"   ✅ Added {len(pdf_chunks)} PDF chunks")
             
-            # Research/email_template_context - capture more content
+            # PRIORITY 3: Research/Email Template Context
             if email_template_context:
-                print(f"🔍 Processing research context ({len(email_template_context)} chars)...")
-                research_chunks = self._chunk_text(email_template_context, source="Research", chunk_size=1000, overlap=200)
-                context_chunks.extend(research_chunks)
-                print(f"   ✅ Added {len(research_chunks)} research chunks")
-            
-            print(f"📊 Total context chunks available: {len(context_chunks)}")
+                template_chunks = self._chunk_text(email_template_context, source="Research")
+                for chunk in template_chunks:
+                    chunk["priority"] = 1.0
+                context_chunks.extend(template_chunks)
 
-            # Rank relevant chunks against the user's prompt with improved selection
-            print(f"🔍 Ranking {len(context_chunks)} context chunks against prompt...")
-            selected_chunks = self._rank_relevant_chunks(prompt, context_chunks, top_k=20, max_chars=6000)  # Increased limits
+            # 🧠 INTELLIGENT CONTEXT INJECTION - Prevents "Lost-in-the-Middle" syndrome
+            print("\n" + "="*80)
+            print("🧠 INTELLIGENT CONTEXT INJECTION SYSTEM")
+            print("="*80)
             
-            # Show top chunks with scores
-            print(f"📊 Top context chunks selected:")
-            for i, chunk in enumerate(selected_chunks[:5]):
-                score = chunk.get('score', 0)
-                source = chunk.get('source', 'Unknown')
-                text_preview = chunk.get('text', '')[:100] + "..." if len(chunk.get('text', '')) > 100 else chunk.get('text', '')
-                print(f"   {i+1}. {source} (score: {score:.3f}): {text_preview}")
+            # Prepare context data for intelligent injection
+            available_context = {
+                "notion": notion_data.get("data", {}) if notion_data and notion_data.get("success") else {},
+                "pdf_content": pdf_content,
+                "writing_style": writing_style_analysis,
+                "email_template_context": email_template_context
+            }
             
-            # Create intelligent context analysis and guidance
-            context_analysis = self._analyze_context_for_email(prompt, selected_chunks)
+            # Use intelligent context injection
+            enhanced_prompt = self._inject_intelligent_context(prompt, available_context)
             
-            # Create rich context text with intelligent formatting
-            selected_context_text = "\n\n".join([
-                f"[{c['source']} | score={c.get('score', 0):.3f}]\n{c['text']}" 
-                for c in selected_chunks
-            ])
+            # Monitor context quality to prevent issues
+            context_quality = self._monitor_context_quality(prompt, enhanced_prompt, enhanced_prompt)
             
-            print(f"📝 Total context text length: {len(selected_context_text)} characters")
-            print(f"🧠 Context analysis: {context_analysis}")
-
-            # Split prompt into system, style, context, and task segments (full instructions preserved)
-            system_prompt = (
-                "You are an intelligent email-writing assistant with deep expertise in creating natural, "
-                "context-aware emails. Your goal is to write emails that feel human-written, not templated.\n\n"
-                "CORE PRINCIPLES:\n"
-                "1. **INTELLIGENCE OVER TEMPLATES**: Write naturally, not following rigid formats\n"
-                "2. **CONTEXT AWARENESS**: Use provided context where it adds value and credibility\n"
-                "3. **NATURAL FLOW**: Create emails that read like they were written by a human expert\n"
-                "4. **PROFESSIONAL TONE**: Match the sender's writing style and expertise level\n"
-                "5. **LOGICAL STRUCTURE**: Organize content in a way that makes sense for the specific situation\n\n"
-                "CONTEXT INTEGRATION:\n"
-                "- **ANALYZE** what context is relevant to the user's specific request\n"
-                "- **SELECT** details that enhance the email's credibility and value\n"
-                "- **WEAVE** context naturally - don't force it into predefined sections\n"
-                "- **AVOID** generic language - be specific and intelligent\n\n"
-                "OUTPUT: Valid JSON with subject, body, html_body, style_matched, word_count"
+            # 🔍 EMAIL RESEARCH - Get first lines, subject lines, and magical words
+            print("\n" + "="*80)
+            print("🔍 EMAIL RESEARCH & ENHANCEMENT")
+            print("="*80)
+            
+            # Infer email type for research
+            email_type = self._infer_email_type_from_prompt(prompt)
+            print(f"📧 Detected email type: {email_type}")
+            
+            # Research email writing best practices
+            research_results = self.email_research.research_email_writing(
+                user_id=user_id,
+                email_type=email_type,
+                context=enhanced_prompt[:500]  # Use first 500 chars as context
             )
+            
+            # Create enhanced prompt with research
+            enhanced_prompt_with_research = self.email_research.create_enhanced_prompt(
+                prompt, research_results
+            )
+            
+            print(f"✅ Research completed:")
+            print(f"   📝 First lines: {len(research_results.get('first_line_suggestions', []))}")
+            print(f"   📧 Subject ideas: {len(research_results.get('subject_line_ideas', []))}")
+            print(f"   ✨ Magical words: {len(research_results.get('magical_words', []))}")
+            print(f"   💡 Writing tips: {len(research_results.get('writing_tips', []))}")
+            
+            # HUMAN-FIRST, ANTI-MARKETING EMAIL PROMPT
+            system_prompt = (
+                
+    "You are a human being writing to another human being. "
+    "Your goal is to create emails that feel genuinely personal, helpful, and natural. "
+    "Avoid marketing jargon, salesy language, or overly formal corporate speak. "
+    "Write as if you're having a friendly, respectful conversation with someone you want to help or connect with. "
+    "Keep everything simple, straightforward, and easy to understand. "
+    "Focus on clear communication that encourages a reply. "
 
-            style_segment = f"""
-SENDER STYLE FINGERPRINT
+    "**USER INTENT DRIVEN STRUCTURE:** "
+    "Adapt your tone, structure, and content based on the user's stated purpose for the email. "
+    "If the user indicates they want an: "
+    "*   **Invitation:** Focus on clearly stating the event details, the value proposition for the recipient, and a simple call to action for expressing interest or registering. Highlight exclusivity and benefits for attendance. "
+    "*   **Sales/Marketing:** Focus on identifying a specific problem the recipient might have and subtly presenting a solution that addresses it. Emphasize benefits and a clear next step, but keep it conversational and helpful, not pushy. "
+    "*   **Meeting Reminder/Update:** Be direct and clear about the meeting details (time, date, topic, purpose). Offer helpful context or a quick agenda point to refresh their memory and encourage preparation or confirmation. "
+    "*   **Follow-up:** Reference the previous interaction, reiterate a key point or benefit, and suggest a clear, low-friction next step. "
+    "*   **General Inquiry/Information:** Be clear about the information being sought or provided, and explain *why* it's relevant to the recipient. "
+
+    "**RESEARCH-BASED ENHANCEMENTS:** "
+    "Use provided research results to add credibility and concrete benefits to the email's content, always framing it in a helpful, non-salesy way. For example, 'Our recent findings show X can help you achieve Y.' "
+
+    "**PERSONALIZATION:** "
+    "Personalize the email using available context data ({context_data}) to make it relevant and authentic, but avoid sounding generic or like a template. "
+
+    "**OUTPUT FORMAT:** "
+    "Output valid JSON with 'subject', 'body', and 'html_body'. Use **bold** for emphasis in text and <strong> in HTML. "
+)
+
+            
+
+            # DIRECT STYLE INSTRUCTIONS
+            style_instructions = f"""
+WRITING STYLE:
 - Tone: {writing_style_analysis.get('writing_tone', 'Professional')}
 - Approach: {writing_style_analysis.get('communication_approach', 'Direct')}
 - Vocabulary: {writing_style_analysis.get('vocabulary_style', 'Standard')}
-- Greeting Prefs: {writing_style_analysis.get('greeting_preferences', '')}
-- Closing Prefs: {writing_style_analysis.get('closing_preferences', '')}
 """
 
-            context_segment = f"""
-CONTEXT ANALYSIS & GUIDANCE
-{context_analysis}
+            # ENHANCED TASK INSTRUCTIONS WITH RESEARCH
+            task_instructions = f"""
+TASK: Write a professional email based on this research-enhanced request:
 
-TOP RELEVANT CONTENT CHUNKS
-{selected_context_text if selected_context_text else '[No additional context selected]'}
+{enhanced_prompt_with_research}
 
-INSTRUCTIONS: Use the context analysis above to understand what type of email to write and how to use the available context. 
-Reference specific details from the chunks below where they add value to your email.
-"""
+REQUIREMENTS:
+- Use the research suggestions provided above
+- Choose an appropriate first line from the suggestions
+- Choose a subject line from the provided ideas
+- Weave in magical words naturally
+- Follow the writing tips provided
+- Keep it simple, straightforward, and human
+- 100-200 words
+- Make the email feel like it's from a real person, not an automated system
 
-            task_segment = f"""
-🎯 INTELLIGENT EMAIL COMPOSITION TASK
-
-USER REQUEST: {prompt}
-RECIPIENT: [Not provided – do not assume details]
-SUBJECT: {subject if subject else '[Generate professional subject]'}
-
-ANALYSIS INSTRUCTIONS:
-1) **INTELLIGENTLY ANALYZE** the user's prompt and context
-2) **UNDERSTAND** what type of email is needed (security update, business proposal, etc.)
-3) **IDENTIFY** the most relevant context from Notion pages, PDF content, and research
-4) **CREATE** a natural, professional email that flows logically
-5) **INTEGRATE** context intelligently - don't force it, weave it naturally
-
-CONTEXT INTEGRATION APPROACH:
-- **ANALYZE** what context is most relevant to the user's request
-- **SELECT** specific details that add value and credibility
-- **WEAVE** context naturally into the email flow
-- **AVOID** generic templates - be specific and intelligent
-- **SHOW** understanding of the sender's expertise and background
-
-EMAIL REQUIREMENTS:
-- **NATURAL FLOW**: Write like a human, not a template
-- **CONTEXT USAGE**: Reference specific details from provided context
-- **PROFESSIONAL TONE**: Match the sender's writing style
-- **LENGTH**: Comprehensive but not forced (150-300 words)
-- **STRUCTURE**: Logical flow with clear purpose and next steps
-- **FORMATTING**: Use **bold** for emphasis where natural
-
-OUTPUT FORMAT (JSON)
-{{
-  "subject": "Professional subject that reflects the email content",
-  "body": "[Write a natural, professional email that flows logically. Use context intelligently where it adds value. Structure should feel natural, not forced.]",
-  "html_body": "[Convert the body to HTML with proper <p> tags and <strong> for bold text]",
-  "style_matched": "How the sender's writing style was naturally incorporated",
-  "word_count": "Actual word count"
-}}
+OUTPUT: JSON with subject, body, html_body
 """
             
             # Use Gemini Flash 1.5 for email composition with segmented prompt
@@ -2139,16 +2017,12 @@ OUTPUT FORMAT (JSON)
             print("\n" + "="*80)
             print("🤖 ACTUAL PROMPT SENT TO GEMINI")
             print("="*80)
-            # Combine segments for final model input
+            # Combine segments for final model input (research-enhanced)
             full_prompt = (
-                "SYSTEM\n" + system_prompt + "\n\n" +
-                "STYLE\n" + style_segment + "\n\n" +
-                "CONTEXT\n" + context_segment + "\n\n" +
-                "TASK\n" + task_segment + "\n\n" +
-                "FINAL INSTRUCTION: Write naturally and intelligently. Use context where it adds value, "
-                "but don't force it into rigid templates. Create an email that feels like it was written "
-                "by a human expert who understands the situation and can communicate clearly. "
-                "Focus on natural flow and professional tone."
+                system_prompt + "\n\n" +
+                style_instructions + "\n\n" +
+                task_instructions + "\n\n" +
+                "CONTEXT:\n" + enhanced_prompt
             )
             print(full_prompt)
             print("="*80)
@@ -2160,13 +2034,8 @@ OUTPUT FORMAT (JSON)
             
             # Parse AI response
             try:
-                # Clean and prepare the response text
-                response_text = response.text.strip()
-                
-                # Remove common Gemini formatting artifacts
-                response_text = self._clean_gemini_response(response_text)
-                
-                print(f"🔍 Cleaned response text: {response_text[:500]}...")
+                # Try to extract JSON from response
+                response_text = response.text
                 
                 # 🔍 DEBUG: Show Gemini's response
                 print("\n" + "="*80)
@@ -2177,68 +2046,15 @@ OUTPUT FORMAT (JSON)
                 print("🤖 END OF GEMINI RESPONSE")
                 print("="*80 + "\n")
                 
-                # Look for JSON in the response with better parsing
+                # Look for JSON in the response
                 import re
-                import json
+                json_match = re.search(r'\{.*\}', response_text, re.DOTALL)
                 
-                # Try multiple JSON extraction strategies
-                email_data = None
-                
-                # Strategy 1: Look for complete JSON objects with validation
-                json_patterns = [
-                    r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}',  # Balanced braces
-                    r'\{[^}]*\}',  # Simple JSON object
-                    r'\{.*?\}',  # Non-greedy match
-                ]
-                
-                for pattern in json_patterns:
-                    try:
-                        json_match = re.search(pattern, response_text, re.DOTALL)
-                        if json_match:
-                            json_str = json_match.group()
-                            print(f"🔍 Found JSON pattern: {pattern}")
-                            print(f"🔍 Extracted JSON string: {json_str[:200]}...")
-                            
-                            # Validate JSON structure before parsing
-                            if self._validate_json_structure(json_str):
-                                # Try to parse the JSON
-                                email_data = json.loads(json_str)
-                                print(f"✅ JSON parsed successfully!")
-                                break
-                            else:
-                                print(f"⚠️ JSON structure validation failed for pattern {pattern}")
-                                continue
-                    except json.JSONDecodeError as e:
-                        print(f"⚠️ Pattern {pattern} failed: {str(e)}")
-                        continue
-                
-                # Strategy 2: If no valid JSON found, try to extract key-value pairs
-                if not email_data:
-                    print("⚠️ No valid JSON found, trying to extract key-value pairs...")
-                    try:
-                        # Look for common email fields
-                        subject_match = re.search(r'"subject"\s*:\s*"([^"]+)"', response_text)
-                        body_match = re.search(r'"body"\s*:\s*"([^"]+)"', response_text)
-                        html_body_match = re.search(r'"html_body"\s*:\s*"([^"]+)"', response_text)
-                        
-                        if subject_match or body_match:
-                            email_data = {
-                                "subject": subject_match.group(1) if subject_match else (subject if subject else "Re: Your Message"),
-                                "body": body_match.group(1) if body_match else response_text,
-                                "html_body": html_body_match.group(1) if html_body_match else self._convert_to_html_format(response_text),
-                                "recipient_email": recipient_email,
-                                "composed_at": datetime.now().isoformat(),
-                                "ai_model": "gemini-1.5-flash"
-                            }
-                            print(f"✅ Extracted key-value pairs successfully!")
-                        else:
-                            raise ValueError("No email fields found")
-                    except Exception as e:
-                        print(f"⚠️ Key-value extraction failed: {str(e)}")
-                
-                # Strategy 3: Final fallback - treat entire response as email body
-                if not email_data:
-                    print("⚠️ All parsing strategies failed, using fallback HTML conversion")
+                if json_match:
+                    email_data = json.loads(json_match.group())
+                else:
+                    # Fallback: treat entire response as email body
+                    print("⚠️ No JSON found in response, using fallback HTML conversion")
                     email_data = {
                         "subject": subject if subject else "Re: Your Message",
                         "body": response_text,  # Plain text version
@@ -2351,15 +2167,12 @@ OUTPUT FORMAT (JSON)
                     }
                 }
                 
-            except Exception as e:
-                print(f"⚠️ Error in AI response parsing: {str(e)}")
-                print(f"🔍 Response text preview: {response_text[:500]}...")
-                
+            except json.JSONDecodeError as e:
+                print(f"⚠️ Failed to parse AI response as JSON: {str(e)}")
                 # Fallback: create email from raw response
                 email_data = {
                     "subject": subject if subject else "Re: Your Message",
-                    "body": response_text,
-                    "html_body": self._convert_to_html_format(response_text),
+                    "body": response.text,
                     "recipient_email": recipient_email,
                     "composed_at": datetime.now().isoformat(),
                     "ai_model": "gemini-1.5-flash",
@@ -2374,8 +2187,7 @@ OUTPUT FORMAT (JSON)
                         "personalization_level": "Medium",
                         "data_sources": ["AI Generation"],
                         "context_quality": "Basic",
-                        "note": "Used fallback email generation due to parsing error",
-                        "error_details": str(e)
+                        "note": "Used fallback email generation"
                     }
                 }
             
@@ -2386,137 +2198,6 @@ OUTPUT FORMAT (JSON)
                 "error": str(error),
                 "email": None
             }
-
-    def _clean_gemini_response(self, response_text: str) -> str:
-        """Clean Gemini response text to improve JSON parsing"""
-        try:
-            # Remove common Gemini formatting artifacts
-            cleaned = response_text
-            
-            # Remove markdown code blocks
-            cleaned = re.sub(r'```json\s*', '', cleaned)
-            cleaned = re.sub(r'```\s*$', '', cleaned)
-            
-            # Remove leading/trailing whitespace and newlines
-            cleaned = cleaned.strip()
-            
-            # Fix common JSON formatting issues
-            # Remove trailing commas before closing braces
-            cleaned = re.sub(r',(\s*[}\]])', r'\1', cleaned)
-            
-            # Fix unescaped quotes in values
-            cleaned = re.sub(r'([^\\])"([^"]*?)([^\\])"', r'\1"\2\3"', cleaned)
-            
-            # Remove any non-printable characters
-            cleaned = ''.join(char for char in cleaned if char.isprintable() or char in '\n\r\t')
-            
-            print(f"🔍 Cleaned Gemini response:")
-            print(f"   Original length: {len(response_text)}")
-            print(f"   Cleaned length: {len(cleaned)}")
-            print(f"   Contains ```json: {'```json' in response_text}")
-            print(f"   Contains ```: {'```' in response_text}")
-            
-            return cleaned
-            
-        except Exception as e:
-            print(f"⚠️ Error cleaning Gemini response: {str(e)}")
-            return response_text
-
-    def _analyze_context_for_email(self, prompt: str, selected_chunks: List[Dict[str, Any]]) -> str:
-        """Intelligently analyze context to provide guidance for email writing"""
-        try:
-            # Analyze the prompt to understand what type of email is needed
-            prompt_lower = prompt.lower()
-            
-            # Identify email type and context needs
-            if any(word in prompt_lower for word in ['security', 'vulnerability', 'update', 'critical']):
-                email_type = "Security Update"
-                context_focus = "technical details, urgency, action items"
-            elif any(word in prompt_lower for word in ['business', 'proposal', 'pitch', 'sales']):
-                email_type = "Business Proposal"
-                context_focus = "company background, expertise, value proposition"
-            elif any(word in prompt_lower for word in ['connect', 'network', 'introduction']):
-                email_type = "Networking"
-                context_focus = "professional background, mutual interests, value"
-            elif any(word in prompt_lower for word in ['support', 'help', 'issue', 'problem']):
-                email_type = "Support/Help"
-                context_focus = "problem understanding, expertise, solution approach"
-            else:
-                email_type = "General Communication"
-                context_focus = "relevant background, context, purpose"
-            
-            # Analyze available context sources
-            context_sources = {}
-            for chunk in selected_chunks:
-                source = chunk.get('source', 'Unknown')
-                if 'Notion:' in source:
-                    context_sources['notion'] = context_sources.get('notion', 0) + 1
-                elif 'PDF' in source:
-                    context_sources['pdf'] = context_sources.get('pdf', 0) + 1
-                elif 'Research' in source:
-                    context_sources['research'] = context_sources.get('research', 0) + 1
-            
-            # Create intelligent guidance
-            guidance = f"Email Type: {email_type}\n"
-            guidance += f"Context Focus: {context_focus}\n"
-            guidance += f"Available Sources: {', '.join([f'{k}: {v} chunks' for k, v in context_sources.items()])}\n"
-            
-            # Add specific guidance based on email type
-            if email_type == "Security Update":
-                guidance += "Key Elements: urgency, technical details, clear action steps, professional tone\n"
-                guidance += "Context Usage: Reference specific documents, technical specifications, timeline details"
-            elif email_type == "Business Proposal":
-                guidance += "Key Elements: value proposition, expertise demonstration, clear next steps\n"
-                guidance += "Context Usage: Reference company achievements, expertise areas, relevant experience"
-            elif email_type == "Networking":
-                guidance += "Key Elements: mutual value, professional background, clear purpose\n"
-                guidance += "Context Usage: Reference relevant experience, achievements, mutual interests"
-            
-            return guidance
-            
-        except Exception as e:
-            print(f"⚠️ Error analyzing context: {str(e)}")
-            return "Context analysis unavailable - proceed with available information"
-
-    def _validate_json_structure(self, json_str: str) -> bool:
-        """Validate JSON structure before parsing"""
-        try:
-            # Basic structure checks
-            if not json_str.startswith('{') or not json_str.endswith('}'):
-                return False
-            
-            # Check for balanced braces
-            brace_count = 0
-            for char in json_str:
-                if char == '{':
-                    brace_count += 1
-                elif char == '}':
-                    brace_count -= 1
-                if brace_count < 0:
-                    return False
-            
-            if brace_count != 0:
-                return False
-            
-            # Check for basic email fields
-            required_fields = ['subject', 'body']
-            for field in required_fields:
-                if f'"{field}"' not in json_str:
-                    print(f"⚠️ Missing required field: {field}")
-                    return False
-            
-            # Check for proper quote structure
-            quote_count = json_str.count('"')
-            if quote_count % 2 != 0:
-                print(f"⚠️ Unbalanced quotes: {quote_count}")
-                return False
-            
-            print(f"✅ JSON structure validation passed")
-            return True
-            
-        except Exception as e:
-            print(f"⚠️ JSON structure validation error: {str(e)}")
-            return False
 
     def _convert_to_html_format(self, text: str) -> str:
         """Convert plain text email to HTML format with proper formatting"""
@@ -3104,8 +2785,6 @@ OUTPUT FORMAT (JSON)
                 "timestamp": datetime.now().isoformat()
             }
 
-
-
     def calculate_profile_completeness(self, user_data: Dict) -> str:
         """Calculate how complete a user profile is"""
         completeness_score = 0
@@ -3240,433 +2919,11 @@ Create the most effective and personalized communication strategy for this indiv
 # Initialize SaaS manager
 saas_manager = ComposioSaaSManager()
 
-# Flask Routes
+# Routes moved to routes.py - will be imported in main()
 
-@app.route('/')
-def index():
-    """Main dashboard"""
-    return render_template('dashboard.html')
+# Routes moved to routes.py - will be imported in main()
 
-@app.route('/api/user/<user_id>/connections', methods=['GET', 'OPTIONS'])
-def get_user_connections(user_id):
-    """API endpoint to get user connections overview"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    overview = saas_manager.get_user_connections_overview(user_id)
-    return jsonify(overview)
-
-@app.route('/api/user/<user_id>/connect/<app_name>', methods=['POST', 'OPTIONS'])
-def connect_app(user_id, app_name):
-    """API endpoint to initiate app connection"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    if app_name.lower() not in CONFIG["SUPPORTED_APPS"]:
-        return jsonify({
-            "success": False,
-            "error": f"App {app_name} not supported"
-        }), 400
-    
-    connection_result = saas_manager.create_user_connection(user_id, app_name)
-    return jsonify(connection_result)
-
-@app.route('/api/user/<user_id>/disconnect/<app_name>', methods=['POST', 'OPTIONS'])
-def disconnect_app(user_id, app_name):
-    """API endpoint to disconnect an app"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    if app_name.lower() not in CONFIG["SUPPORTED_APPS"]:
-        return jsonify({
-            "success": False,
-            "error": f"App {app_name} not supported"
-        }), 400
-    
-    try:
-        # For now, just return success since Composio doesn't have a direct disconnect
-        # The connection will expire naturally or user can revoke access from Composio dashboard
-        return jsonify({
-            "success": True,
-            "message": f"Disconnection request processed for {app_name}",
-            "note": "To fully disconnect, visit https://app.composio.dev and revoke access"
-        })
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
-
-@app.route('/connect/<user_id>/<app_name>')
-def direct_connect(user_id, app_name):
-    """Direct connect route - redirects immediately to OAuth"""
-    if app_name.lower() not in CONFIG["SUPPORTED_APPS"]:
-        flash(f"App {app_name} not supported", "error")
-        return redirect(url_for('user_dashboard', user_id=user_id))
-    
-    connection_result = saas_manager.create_user_connection(user_id, app_name)
-    
-    if connection_result["success"]:
-        # Direct redirect to OAuth URL
-        return redirect(connection_result["redirect_url"])
-    else:
-        flash(f"Failed to connect {app_name}: {connection_result['error']}", "error")
-        return redirect(url_for('user_dashboard', user_id=user_id))
-
-@app.route('/api/user/<user_id>/status/<app_name>', methods=['GET', 'OPTIONS'])
-def check_app_status(user_id, app_name):
-    """API endpoint to check specific app connection status"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    status = saas_manager.check_connection_status(user_id, app_name)
-    return jsonify(status)
-
-@app.route('/api/user/<user_id>/refresh', methods=['POST', 'OPTIONS'])
-def force_refresh_all(user_id):
-    """Force refresh all connections for debugging"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    try:
-        print(f"🔄 Force refreshing all connections for user {user_id}")
-        
-        # Get fresh overview
-        overview = saas_manager.get_user_connections_overview(user_id)
-        
-        # Also try to get tools to double-check connections
-        tools_result = saas_manager.get_authenticated_tools(user_id, CONFIG["SUPPORTED_APPS"])
-        
-        print(f"📊 Refresh result: {overview['connected_apps']}/{overview['total_apps']} apps connected")
-        print(f"🛠️ Tools available: {tools_result.get('tool_count', 0)}")
-        
-        return jsonify({
-            "success": True,
-            "overview": overview,
-            "tools": tools_result,
-            "message": f"Refreshed {overview['connected_apps']} connections"
-        })
-        
-    except Exception as error:
-        print(f"❌ Force refresh failed: {str(error)}")
-        return jsonify({
-            "success": False,
-            "error": str(error)
-        }), 500
-
-@app.route('/api/debug/config')
-def debug_config():
-    """Debug endpoint to check current config"""
-    return jsonify({
-        "auth_config_ids": CONFIG["AUTH_CONFIG_IDS"],
-        "supported_apps": CONFIG["SUPPORTED_APPS"],
-        "timestamp": datetime.now().isoformat(),
-        "note": "If you updated config, restart server to reload!"
-    })
-
-@app.route('/api/debug/test-auth/<app_name>')
-def test_auth_config(app_name):
-    """Test auth config for specific app"""
-    auth_config_id = CONFIG["AUTH_CONFIG_IDS"].get(app_name.lower())
-    
-    return jsonify({
-        "app_name": app_name,
-        "searched_key": app_name.lower(),
-        "found_auth_config_id": auth_config_id,
-        "all_available_configs": CONFIG["AUTH_CONFIG_IDS"],
-        "config_exists": bool(auth_config_id),
-        "recommendation": "Restart server if you just updated the config file!"
-    })
-
-@app.route('/api/user/<user_id>/tools')
-def get_user_tools(user_id):
-    """API endpoint to get authenticated tools for user"""
-    tools_result = saas_manager.get_authenticated_tools(user_id, CONFIG["SUPPORTED_APPS"])
-    return jsonify(tools_result)
-
-@app.route('/api/user/<user_id>/list-tools')
-def list_all_tools(user_id):
-    """API endpoint to list all available tools for debugging"""
-    tools_result = saas_manager.list_available_tools(user_id)
-    return jsonify(tools_result)
-
-@app.route('/api/user/<user_id>/execute', methods=['POST'])
-def execute_tool(user_id):
-    """API endpoint to execute tool action"""
-    data = request.get_json()
-    
-    if not data or 'tool_name' not in data:
-        return jsonify({
-            "success": False,
-            "error": "tool_name required"
-        }), 400
-    
-    tool_name = data['tool_name']
-    parameters = data.get('parameters', {})
-    
-    result = saas_manager.execute_tool_action(user_id, tool_name, parameters)
-    return jsonify(result)
-
-
-
-from routes import create_api_blueprint
-api_bp = create_api_blueprint(saas_manager, node_send_email)
-app.register_blueprint(api_bp)
-
-@app.route('/api/user/<user_id>/fetch-notion-data', methods=['GET', 'OPTIONS'])
-def fetch_notion_data(user_id):
-    """API endpoint to fetch Notion user data"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    result = saas_manager.fetch_user_data_from_notion(user_id)
-    return jsonify(result)
-
-@app.route('/api/user/<user_id>/fetch-notion-page-content/<page_id>')
-def fetch_notion_page_content_endpoint(user_id, page_id):
-    """API endpoint to fetch detailed content from a specific Notion page"""
-    try:
-        # Check if Notion is connected
-        notion_status = saas_manager.check_connection_status(user_id, "notion")
-        if not notion_status.get("connected"):
-            return jsonify({
-                "success": False,
-                "error": "Notion not connected"
-            })
-        
-        # Fetch page content using the helper function
-        content_result = fetch_notion_page_content(saas_manager.composio, user_id, page_id)
-        
-        return jsonify({
-            "success": True,
-            "page_id": page_id,
-            "content": content_result["content"],
-            "blocks_count": content_result["blocks_count"],
-            "raw_blocks": content_result["raw_blocks"]
-        })
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        })
-
-@app.route('/api/user/<user_id>/upload-pdf', methods=['POST'])
-def upload_and_analyze_pdf(user_id):
-    """API endpoint to upload PDF and analyze content"""
-    try:
-        print(f"📄 PDF upload request for user {user_id}")
-        
-        # Get PDF data from request
-        data = request.get_json()
-        if not data or 'pdf_data' not in data:
-            return jsonify({
-                "success": False,
-                "error": "PDF data required in request body"
-            }), 400
-        
-        pdf_data = data['pdf_data']
-        
-        # Step 1: Extract text from PDF
-        print(f"📄 Step 1: Extracting text from PDF...")
-        extraction_result = saas_manager.extract_text_from_pdf(pdf_data)
-        
-        if not extraction_result["success"]:
-            return jsonify({
-                "success": False,
-                "error": f"PDF text extraction failed: {extraction_result['error']}",
-                "extraction": extraction_result
-            }), 400
-        
-        extracted_text = extraction_result["extracted_text"]
-        word_count = extraction_result["word_count"]
-        page_count = extraction_result["page_count"]
-        
-        print(f"✅ Text extraction successful: {word_count} words from {page_count} pages")
-        
-        # Step 2: Analyze PDF content with Gemini
-        print(f"🧠 Step 2: Analyzing PDF content with Gemini...")
-        analysis_result = saas_manager.analyze_pdf_content_with_gemini(extracted_text)
-        
-        if not analysis_result["success"]:
-            return jsonify({
-                "success": False,
-                "error": f"PDF analysis failed: {analysis_result['error']}",
-                "extraction": extraction_result
-            }), 400
-        
-        # Step 3: Get comprehensive analysis including PDF
-        print(f"🔍 Step 3: Getting comprehensive analysis with PDF context...")
-        comprehensive_analysis = saas_manager.analyze_comprehensive_user_profile(
-            user_id, 
-            pdf_content=extracted_text
-        )
-        
-        return jsonify({
-            "success": True,
-            "pdf_extraction": {
-                "word_count": word_count,
-                "page_count": page_count,
-                "text_preview": extraction_result["text_preview"],
-                "extraction_success": True
-            },
-            "pdf_analysis": analysis_result["analysis"],
-            "comprehensive_analysis": comprehensive_analysis,
-            "message": f"PDF analyzed successfully: {word_count} words from {page_count} pages"
-        })
-        
-    except Exception as error:
-        print(f"❌ Error in PDF upload and analysis: {str(error)}")
-        return jsonify({
-            "success": False,
-            "error": str(error)
-        }), 500
-
-@app.route('/api/user/<user_id>/test-tools')
-def test_tools(user_id):
-    """API endpoint to test tool availability"""
-    result = saas_manager.test_tool_availability(user_id)
-    return jsonify(result)
-
-@app.route('/api/user/<user_id>/test-notion-block-fetch/<page_id>')
-def test_notion_block_fetch(user_id, page_id):
-    """Test endpoint to debug NOTION_FETCH_BLOCK_CONTENTS tool"""
-    try:
-        print(f"🧪 TESTING: NOTION_FETCH_BLOCK_CONTENTS tool with page_id: {page_id}")
-        
-        # Test the tool directly
-        result = saas_manager.composio.tools.execute(
-            slug="NOTION_FETCH_BLOCK_CONTENTS",
-            user_id=user_id,
-            arguments={"block_id": page_id}
-        )
-        
-        print(f"✅ Tool executed successfully")
-        print(f"🔍 Result type: {type(result)}")
-        print(f"🔍 Result keys: {list(result.keys()) if isinstance(result, dict) else 'Not a dict'}")
-        
-        return jsonify({
-            "success": True,
-            "tool": "NOTION_FETCH_BLOCK_CONTENTS",
-            "page_id": page_id,
-            "result_type": str(type(result)),
-            "result_keys": list(result.keys()) if isinstance(result, dict) else None,
-            "result_sample": result if isinstance(result, dict) else str(result)[:500]
-        })
-        
-    except Exception as e:
-        print(f"❌ Tool test failed: {str(e)}")
-        return jsonify({
-            "success": False,
-            "error": str(e),
-            "tool": "NOTION_FETCH_BLOCK_CONTENTS",
-            "page_id": page_id
-        })
-
-@app.route('/api/user/<user_id>/test-notion-two-step')
-def test_notion_two_step_process(user_id):
-    """Test the complete two-step process: search pages → fetch content"""
-    try:
-        print(f"🧪 TESTING: Complete two-step Notion content extraction")
-        
-        # STEP 1: Search for Notion pages to get page IDs
-        print(f"📋 STEP 1: Searching for Notion pages...")
-        search_result = saas_manager.composio.tools.execute(
-            slug="NOTION_SEARCH_NOTION_PAGE",
-            user_id=user_id,
-            arguments={
-                "query": "",  # Empty query to get all pages
-                "page_size": 5
-            }
-        )
-        
-        page_ids = []
-        if search_result and isinstance(search_result, dict):
-            results = search_result.get('data', {}).get('response_data', {}).get('results', [])
-            page_ids = [page.get('id') for page in results if page.get('id')]
-            print(f"✅ Found {len(page_ids)} page IDs: {page_ids}")
-        
-        if not page_ids:
-            return jsonify({
-                "success": False,
-                "error": "No page IDs found in search results",
-                "search_result": search_result
-            })
-        
-        # STEP 2: Fetch block contents for each page ID
-        print(f"📋 STEP 2: Fetching block contents for each page...")
-        extracted_content = []
-        
-        for i, page_id in enumerate(page_ids[:3]):  # Test first 3 pages
-            print(f"🔍 Fetching content for page {i+1}: {page_id}")
-            
-            try:
-                content_result = saas_manager.composio.tools.execute(
-                    slug="NOTION_FETCH_BLOCK_CONTENTS",
-                    user_id=user_id,
-                    arguments={"block_id": page_id}
-                )
-                
-                # Extract text content using the correct structure
-                text_content = ""
-                if content_result.get('data', {}).get('block_child_data'):
-                    blocks = content_result['data']['block_child_data']
-                    if isinstance(blocks, list):
-                        for block in blocks:
-                            if "plain_text" in block:
-                                text_content += block["plain_text"] + "\n"
-                            elif block.get("type") in block and isinstance(block[block.get("type")], dict):
-                                block_content = block[block.get("type")]
-                                if "rich_text" in block_content:
-                                    for text_item in block_content["rich_text"]:
-                                        if "plain_text" in text_item:
-                                            text_content += text_item["plain_text"] + "\n"
-                
-                extracted_content.append({
-                    "page_id": page_id,
-                    "page_number": i + 1,
-                    "content_length": len(text_content),
-                    "content_preview": text_content[:200] + "..." if len(text_content) > 200 else text_content,
-                    "success": len(text_content) > 0
-                })
-                
-                print(f"✅ Page {i+1}: Extracted {len(text_content)} characters")
-                
-            except Exception as page_error:
-                print(f"⚠️ Page {i+1} failed: {str(page_error)}")
-                extracted_content.append({
-                    "page_id": page_id,
-                    "page_number": i + 1,
-                    "error": str(page_error),
-                    "success": False
-                })
-        
-        return jsonify({
-            "success": True,
-            "total_pages_found": len(page_ids),
-            "pages_processed": len(extracted_content),
-            "extracted_content": extracted_content,
-            "summary": {
-                "successful_extractions": len([c for c in extracted_content if c.get("success")]),
-                "failed_extractions": len([c for c in extracted_content if not c.get("success")]),
-                "total_characters": sum([c.get("content_length", 0) for c in extracted_content])
-            }
-        })
-        
-    except Exception as e:
-        print(f"❌ Two-step test failed: {str(e)}")
-        return jsonify({
-            "success": False,
-            "error": str(e),
-            "step": "search_pages"
-        })
-
-
+# Routes moved to routes.py - will be imported in main()
 
 def extract_notion_page_title(page):
     """Extract title from Notion page object"""
@@ -4031,546 +3288,10 @@ def extract_content_from_page_properties(page):
     except Exception as e:
         return f"Error extracting properties: {str(e)}"
 
-@app.route('/api/user/<user_id>/context-analysis')
-def get_context_analysis(user_id):
-    """API endpoint to get detailed context analysis for user"""
-    try:
-        print(f"🔍 Getting context analysis for user {user_id}...")
-        
-        # Fetch user data from connected platforms
-        notion_data = saas_manager.fetch_user_data_from_notion(user_id)
-        
-        # Create detailed context analysis
-        context_analysis = {
-            "user_id": user_id,
-            "timestamp": datetime.now().isoformat(),
-            "notion_context": {
-                "connected": notion_data.get("success", False),
-                "user_data": notion_data.get("data", {}).get("user", {}),
-                "pages": notion_data.get("data", {}).get("pages", {}),
-                "databases": notion_data.get("data", {}).get("databases", {}),
-                "error": notion_data.get("error") if not notion_data.get("success") else None
-            }
-        }
-        
-        # Calculate summary statistics
-        total_sources = 0
-        if notion_data.get("success"): total_sources += 1
-        
-        context_quality = "High" if total_sources >= 1 else "Low"
-        
-        context_analysis["summary"] = {
-            "total_context_sources": total_sources,
-            "context_quality": context_quality,
-            "available_for_personalization": total_sources > 0
-        }
-        
-        # FIXED: Get Gemini writing style analysis
-        print(f"🧠 Getting Gemini writing style analysis for user {user_id}...")
-        try:
-            # Prepare user data for analysis with correct structure
-            user_data_for_analysis = {
-                "notion": {
-                    "data": {
-                        "pages": notion_data.get("data", {}).get("pages", {}),
-                        "databases": notion_data.get("data", {}).get("databases", {}),
-                        "user": notion_data.get("data", {}).get("user", {})
-                    }
-                }
-            }
-            
-            # ENHANCED: Fetch detailed Notion page content using child blocks
-            detailed_notion_pages = []
-            if notion_data.get("success") and notion_data.get("data", {}).get("pages", {}).get("data", {}).get("response_data", {}).get("results"):
-                print(f"📋 Fetching detailed content for Notion pages using child blocks...")
-                pages_results = notion_data["data"]["pages"]["data"]["response_data"]["results"]
-                
-                for i, page in enumerate(pages_results[:5]):  # First 5 pages
-                    try:
-                        page_id = page.get("id")
-                        page_title = extract_notion_page_title(page)
-                        
-                        # Fetch detailed page content using child blocks
-                        if page_id:
-                            print(f"🔍 Fetching content for page: {page_title} (ID: {page_id})")
-                            try:
-                                # Use the helper function to fetch page content
-                                content_result = fetch_notion_page_content(saas_manager.composio, user_id, page_id)
-                                
-                                detailed_notion_pages.append({
-                                    "title": page_title,
-                                    "id": page_id,
-                                    "url": page.get("url", ""),
-                                    "content": content_result["content"],
-                                    "raw_blocks": content_result["raw_blocks"],
-                                    "blocks_count": content_result["blocks_count"],
-                                    "content_type": content_result.get("content_type", "unknown"),
-                                    "properties": page.get("properties", {}),
-                                    "created_time": page.get("created_time", ""),
-                                    "last_edited_time": page.get("last_edited_time", "")
-                                })
-                                print(f"✅ Detailed content fetched for: {page_title} - Content length: {len(content_result['content'])} chars, Blocks: {content_result['blocks_count']}, Type: {content_result.get('content_type', 'unknown')}")
-                                    
-                            except Exception as content_error:
-                                print(f"⚠️ Error fetching content for page {page_title}: {str(content_error)}")
-                                # Add basic page info if content fetch fails
-                                detailed_notion_pages.append({
-                                    "title": page_title,
-                                    "id": page_id,
-                                    "url": page.get("url", ""),
-                                    "content": f"Error fetching content: {str(content_error)}",
-                                    "properties": page.get("properties", {}),
-                                    "created_time": page.get("created_time", ""),
-                                    "last_edited_time": page.get("last_edited_time", "")
-                                })
-                        else:
-                            print(f"⚠️ No page ID found for page: {page_title}")
-                            
-                    except Exception as page_error:
-                        print(f"⚠️ Error processing page {i+1}: {str(page_error)}")
-                        continue
-            
-            # Add detailed pages to context analysis
-            context_analysis["detailed_notion_pages"] = detailed_notion_pages
-            
-            # Also add detailed content to notion_context
-            if notion_data.get("success"):
-                notion_data["data"]["detailed_pages_content"] = detailed_notion_pages
-                context_analysis["notion_context"]["detailed_pages_content"] = detailed_notion_pages
-            
-            # DEBUG: Print what's being sent for analysis
-            print(f"🔍 DEBUG: User data structure for writing style analysis:")
-            print(f"   GitHub user data: {bool(user_data_for_analysis['github']['data']['user'])}")
-            print(f"   GitHub repositories: {bool(user_data_for_analysis['github']['data']['repositories'])}")
-            print(f"   Notion pages: {bool(user_data_for_analysis['notion']['data']['pages'])}")
-            print(f"   Notion databases: {bool(user_data_for_analysis['notion']['data']['databases'])}")
-            print(f"   Google Docs documents: {bool(user_data_for_analysis['googledocs']['data']['documents'])}")
-            print(f"   Detailed Notion pages fetched: {len(detailed_notion_pages)}")
-            
-            # Get writing style analysis from Gemini
-            writing_style_analysis = saas_manager.analyze_user_writing_style(user_data_for_analysis)
-            context_analysis["writing_style_analysis"] = writing_style_analysis
-            
-            print(f"✅ Gemini writing style analysis completed")
-            print(f"📊 Analysis confidence: {writing_style_analysis.get('confidence_level', 'Unknown')}")
-            print(f"🎯 Writing tone: {writing_style_analysis.get('writing_tone', 'Not analyzed')}")
-            print(f"📝 Vocabulary style: {writing_style_analysis.get('vocabulary_style', 'Not analyzed')}")
-            
-        except Exception as analysis_error:
-            print(f"⚠️ Error getting writing style analysis: {str(analysis_error)}")
-            import traceback
-            traceback.print_exc()
-            context_analysis["writing_style_analysis"] = {
-                "error": str(analysis_error),
-                "writing_style_detected": False,
-                "confidence_level": "Low"
-            }
-        
-        # FIXED: Include raw JSON data for debugging
-        context_analysis["raw_data"] = {
-            "notion_raw": notion_data
-        }
-        
-        # FIXED: Include detailed analysis breakdown
-        context_analysis["detailed_analysis"] = {
-            "notion_analysis": {
-                "has_user_data": bool(notion_data.get("data", {}).get("user")),
-                "has_pages": bool(notion_data.get("data", {}).get("pages")),
-                "has_databases": bool(notion_data.get("data", {}).get("databases")),
-                "page_count": len(notion_data.get("data", {}).get("pages", {}).get("data", {}).get("response_data", {}).get("results", [])) if notion_data.get("data", {}).get("pages", {}).get("data", {}).get("response_data", {}).get("results") else 0
-            }
-        }
-        
-        print(f"✅ Context analysis completed for user {user_id}")
-        print(f"📊 Total sources: {total_sources}")
-        print(f"🎯 Context quality: {context_quality}")
-        
-        # ENHANCED: Get comprehensive personalized analysis
-        print(f"🎯 Getting comprehensive personalized analysis for user {user_id}...")
-        try:
-            # Get comprehensive analysis (GitHub profile + Writing style from Notion/PDF)
-            comprehensive_analysis = saas_manager.analyze_comprehensive_user_profile(user_id)
-            
-            # Add all analysis components to context
-            context_analysis["profile_analysis"] = comprehensive_analysis.get("profile_analysis", {})
-            context_analysis["writing_style_analysis"] = comprehensive_analysis.get("writing_style_analysis", {})
-            context_analysis["combined_personalization"] = comprehensive_analysis.get("combined_personalization", {})
-            
-            print(f"✅ Comprehensive analysis completed")
-            
-            # Log analysis results
-            profile_confidence = comprehensive_analysis.get("profile_analysis", {}).get("confidence_level", "Unknown")
-            writing_confidence = comprehensive_analysis.get("writing_style_analysis", {}).get("confidence_level", "Unknown")
-            combined_confidence = comprehensive_analysis.get("combined_personalization", {}).get("overall_confidence", "Unknown")
-            
-            print(f"📊 Profile analysis confidence: {profile_confidence}")
-            print(f"✍️ Writing style confidence: {writing_confidence}")
-            print(f"🎯 Combined strategy confidence: {combined_confidence}")
-            
-            # Display key insights
-            if comprehensive_analysis.get("profile_analysis", {}).get("personality_traits"):
-                personality = comprehensive_analysis["profile_analysis"]["personality_traits"]
-                print(f"👤 Professional demeanor: {personality.get('professional_demeanor', 'Not analyzed')}")
-            
-            if comprehensive_analysis.get("profile_analysis", {}).get("technical_profile"):
-                tech_profile = comprehensive_analysis["profile_analysis"]["technical_profile"]
-                print(f"💼 Primary skills: {', '.join(tech_profile.get('primary_skills', []))}")
-                print(f"🎯 Experience level: {tech_profile.get('experience_level', 'Unknown')}")
-            
-            if comprehensive_analysis.get("combined_personalization", {}).get("personalization_strategy"):
-                strategy = comprehensive_analysis["combined_personalization"]["personalization_strategy"]
-                print(f"📧 Email approach: {strategy.get('email_approach', 'Not defined')}")
-                print(f"💬 Communication tone: {strategy.get('communication_tone', 'Not defined')}")
-            
-        except Exception as analysis_error:
-            print(f"⚠️ Error getting comprehensive analysis: {str(analysis_error)}")
-            import traceback
-            traceback.print_exc()
-            
-            # Fallback to basic analysis
-            context_analysis["profile_analysis"] = {
-                "error": str(analysis_error),
-                "analysis_completed": False,
-                "confidence_level": "Low"
-            }
-            context_analysis["writing_style_analysis"] = {
-                "error": str(analysis_error),
-                "writing_style_detected": False,
-                "confidence_level": "Low"
-            }
-            context_analysis["combined_personalization"] = {
-                "error": str(analysis_error),
-                "strategy_created": False,
-                "overall_confidence": "Low"
-        }
-        
-        return jsonify({
-            "success": True,
-            "context_analysis": context_analysis
-        })
-        
-    except Exception as error:
-        print(f"❌ Error getting context analysis: {str(error)}")
-        return jsonify({
-            "success": False,
-            "error": str(error)
-        })
-
-@app.route('/dashboard/<user_id>')
-def user_dashboard(user_id):
-    """User-specific dashboard"""
-    return render_template('user_dashboard.html', user_id=user_id)
-
-@app.route('/context-viewer')
-def context_viewer():
-    """Serve the context viewer page"""
-    return render_template('context_viewer.html')
-
-@app.route('/test-html-conversion')
-def test_html_conversion():
-    """Test route to verify HTML conversion is working"""
-    manager = ComposioSaaSManager()
-    test_text = "Hi [Name],\n\n**This is a test bold text** and this is normal text.\n\nBest regards,\n[Sender]"
-    html_result = manager._convert_to_html_format(test_text)
-    
-    return {
-        "success": True,
-        "original_text": test_text,
-        "html_result": html_result,
-        "contains_strong": "<strong>" in html_result,
-        "test_message": "HTML conversion test completed"
-    }
-
-# Gmail test route removed - using Node (Nodemailer) for email sending
-
-# Gmail connection test route removed - using Node (Nodemailer) for email sending
-
-# Gmail HTML email test route removed - using Node (Nodemailer) for email sending
-
-@app.route('/api/test-cors', methods=['GET', 'OPTIONS'])
-def test_cors():
-    """Test endpoint to verify CORS is working"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    origin = request.headers.get('Origin', 'Unknown')
-    allowed_origins = [
-        'http://localhost:3000',
-        'https://www.sendlume.com',
-        'https://sendlume.com',
-        'https://sendlumetrial.vercel.app'
-    ]
-    
-    cors_status = "allowed" if origin in allowed_origins else "blocked"
-    
-    return jsonify({
-        "success": True,
-        "message": "CORS is working!",
-        "timestamp": datetime.now().isoformat(),
-        "origin": origin,
-        "cors_status": cors_status,
-        "allowed_origins": allowed_origins,
-        "headers_received": dict(request.headers)
-    })
-
-@app.route('/keepAlive', methods=['GET', 'OPTIONS'])
-def keep_alive():
-    """Keep alive endpoint for frontend health check"""
-    if request.method == 'OPTIONS':
-        # Handle preflight request
-        return jsonify({'status': 'ok'})
-    
-    return jsonify({
-        "status": "alive",
-        "timestamp": datetime.now().isoformat(),
-        "message": "Backend is running",
-        "cors_enabled": True,
-        "allowed_origins": [
-            'http://localhost:3000',
-            'https://www.sendlume.com',
-            'https://sendlume.com',
-            'https://sendlumetrial.vercel.app'
-        ]
-    })
-
-@app.route('/health', methods=['GET', 'OPTIONS'])
-def health_check():
-    """Health check endpoint for monitoring"""
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
-    
-    return jsonify({
-        "status": "healthy",
-        "timestamp": datetime.now().isoformat(),
-        "service": "Sendlume Backend",
-        "version": "1.0.0",
-        "cors": "enabled"
-    })
-
-@app.route('/api/user/current/analysis', methods=['GET', 'OPTIONS'])
-def get_current_user_analysis():
-    """Get current user's writing style analysis from MongoDB via Node.js"""
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
-    
-    try:
-        # Get user_id from query params or headers
-        user_id = request.args.get('user_id') or request.headers.get('x-user-id')
-        if not user_id:
-            return jsonify({
-                "success": False,
-                "error": "user_id is required"
-            }), 400
-        
-        # Call Node.js API to get analysis from MongoDB
-        url = f"{NODE_API_BASE}/api/analyze/context-analysis"
-        headers = _node_headers(user_id)
-        
-        print(f"🔍 Fetching analysis for user {user_id} from Node.js")
-        response = requests.get(url, headers=headers, timeout=30)
-        
-        if response.status_code == 200:
-            analysis_data = response.json()
-            print(f"✅ Analysis retrieved: {analysis_data}")
-            return jsonify({
-                "success": True,
-                "analysis": analysis_data
-            })
-        else:
-            print(f"❌ Failed to get analysis: {response.status_code}")
-            return jsonify({
-                "success": False,
-                "error": "No analysis found"
-            }), 404
-            
-    except Exception as e:
-        print(f"❌ Error getting analysis: {e}")
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
-
-@app.route('/api/user/current/compose-email', methods=['POST', 'OPTIONS'])
-def compose_email_current_user():
-    """Compose email for current user (campaign generation) using AI pipeline"""
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
-    
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                "success": False,
-                "error": "Request data required"
-            }), 400
-        
-        prompt = data.get('prompt', '')
-        recipient_email = data.get('recipient_email', '')
-        subject = data.get('subject', '')
-        pdf_content = data.get('pdf_content', '')
-        email_template_context = data.get('email_template_context', '')
-        notion_content = data.get('notion_content', '')
-        refresh_writing_style = data.get('refresh_writing_style', False)
-        user_id = data.get('user_id') or request.headers.get('x-user-id')
-        
-        if not prompt:
-            return jsonify({
-                "success": False,
-                "error": "Prompt is required"
-            }), 400
-        
-        if not user_id:
-            return jsonify({
-                "success": False,
-                "error": "user_id is required"
-            }), 400
-        
-        print(f"🤖 AI Email Generation for user {user_id}")
-        print(f"   Prompt: {prompt[:100]}...")
-        print(f"   Refresh analysis: {refresh_writing_style}")
-        
-        # Call the existing compose_personalized_email function
-        result = saas_manager.compose_personalized_email(
-            user_id=user_id,
-            prompt=prompt,
-            recipient_email=recipient_email,
-            subject=subject,
-            pdf_content=pdf_content,
-            email_template_context=email_template_context,
-            notion_content=notion_content,
-            refresh_writing_style=refresh_writing_style
-        )
-        
-        print(f"✅ AI Generation result: {result}")
-        print(f"🔍 Result type: {type(result)}")
-        print(f"🔍 Result keys: {list(result.keys()) if isinstance(result, dict) else 'Not a dict'}")
-        
-        # Extract email content from result
-        if result and isinstance(result, dict) and result.get("success"):
-            email_content = result.get("email", {})
-            analysis = result.get("analysis", {})
-            
-            print(f"🔍 Email content: {email_content}")
-            print(f"🔍 Analysis: {analysis}")
-            
-            # Auto-save the analysis to MongoDB via Node.js
-            if analysis:
-                try:
-                    print(f"💾 Auto-saving analysis to MongoDB...")
-                    node_save_analysis(user_id, analysis)
-                    print(f"✅ Analysis saved successfully")
-                except Exception as save_error:
-                    print(f"⚠️ Warning: Failed to save analysis: {save_error}")
-            
-            # Check what fields are actually available
-            subject = email_content.get("subject")
-            content = email_content.get("content") or email_content.get("body") or email_content.get("html_body")
-            
-            print(f"🔍 Final subject: {subject}")
-            print(f"🔍 Final content: {content[:100] if content else 'None'}...")
-            
-            return jsonify({
-                "success": True,
-                "email": {
-                    "subject": subject or f"Re: {prompt[:50]}...",
-                    "content": content or "Generated email content"
-                },
-                "analysis": analysis,
-                "writing_style": analysis.get("writing_style_analysis", {})
-            })
-        else:
-            return jsonify({
-                "success": False,
-                "error": result.get("error", "Failed to generate email")
-            }), 500
-            
-    except Exception as e:
-        print(f"❌ Error in compose_email_current_user: {e}")
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
-
-@app.route('/api/user/current/campaigns/draft', methods=['POST', 'OPTIONS'])
-def save_campaign_draft():
-    """Save campaign as draft to MongoDB via Node.js"""
-    if request.method == 'OPTIONS':
-        return jsonify({'status': 'ok'})
-    
-    try:
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                "success": False,
-                "error": "Campaign data required"
-            }), 400
-        
-        user_id = data.get('user_id') or request.headers.get('x-user-id')
-        if not user_id:
-            return jsonify({
-                "success": False,
-                "error": "user_id is required"
-            }), 400
-        
-        # Prepare campaign data
-        campaign_data = {
-            "name": data.get("name", ""),
-            "sender_email": data.get("senderEmail", ""),
-            "receiver_list": data.get("receiverList", ""),
-            "email_subject": data.get("emailSubject", ""),
-            "email_content": data.get("emailContent", ""),
-            "prompt": data.get("prompt", ""),
-            "status": "draft",
-            "created_at": datetime.now().isoformat()
-        }
-        
-        print(f"💾 Saving campaign draft for user {user_id}: {campaign_data['name']}")
-        
-        # Save campaign draft to Node.js MongoDB
-        url = f"{NODE_API_BASE}/api/campaigns/draft"
-        payload = {
-            "name": campaign_data["name"],
-            "senderEmail": campaign_data["sender_email"],
-            "receiverList": campaign_data["receiver_list"],
-            "emailSubject": campaign_data["email_subject"],
-            "emailContent": campaign_data["email_content"],
-            "prompt": campaign_data["prompt"]
-        }
-        headers = _node_headers(user_id)
-        
-        print(f"💾 Saving campaign draft to Node.js: {url}")
-        response = requests.post(url, json=payload, headers=headers, timeout=30)
-        
-        if response.status_code == 200:
-            result = response.json()
-            print(f"✅ Campaign draft saved: {result}")
-            return jsonify({
-                "success": True,
-                "message": "Campaign draft saved successfully to MongoDB",
-                "campaign_id": result.get("campaign_id"),
-                "user_id": user_id
-            })
-        else:
-            print(f"❌ Failed to save campaign draft: {response.status_code}")
-            return jsonify({
-                "success": False,
-                "error": "Failed to save campaign draft"
-            }), 500
-        
-    except Exception as e:
-        print(f"❌ Error saving campaign draft: {e}")
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
-
 def main():
     """Main function to run the SaaS application"""
     
-    print("🚀 Starting Sendlume Backend...")
     print("   🔧 Fixed: Better error handling for API mismatches")
-    print("   🌐 Fixed: CORS configuration for production domains")
     
     print("\n💡 Auth Config Setup:")
     notion_id = CONFIG["AUTH_CONFIG_IDS"]["notion"] 
@@ -4580,17 +3301,13 @@ def main():
     else:
         print("   ⚠️ Notion: Not configured")
     
-    print("\n🌐 CORS Configuration:")
-    print("   ✅ Allowed Origins:")
-    print("      - http://localhost:3000 (Development)")
-    print("      - https://www.sendlume.com (Production)")
-    print("      - https://sendlume.com (Production)")
-    print("      - https://sendlumetrial.vercel.app (Vercel)")
-    
-    print("\n🔧 Environment Variables:")
-    print(f"   ✅ COMPOSIO_API_KEY: {'Set' if API_KEYS['COMPOSIO_API_KEY'] else 'Missing'}")
-    print(f"   ✅ OPENAI_API_KEY: {'Set' if API_KEYS['OPENAI_API_KEY'] else 'Missing'}")
-    print(f"   ✅ GEMINI_API_KEY: {'Set' if API_KEYS['GEMINI_API_KEY'] else 'Missing'}")
+    # Import and register routes from routes.py
+    try:
+        from routes import api_bp
+        app.register_blueprint(api_bp)
+        print("   ✅ Routes imported successfully from routes.py")
+    except ImportError as e:
+        print(f"   ⚠️ Warning: Could not import routes: {e}")
     
     # Run Flask app
     app.run(debug=True, host='0.0.0.0', port=5000)

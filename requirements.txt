@@ -3,7 +3,9 @@ requests
 composio
 openai
 google-generativeai
-sentence-transformers
+sentence-transformers>=2.2.0
 PyPDF2
 python-dotenv
 numpy
+torch>=1.9.0
+transformers>=4.21.0
