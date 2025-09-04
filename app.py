@@ -81,42 +81,42 @@ app.secret_key = 'your-secret-key-change-in-production'
 @app.after_request
 def after_request(response):
     """Add CORS headers to all responses"""
-    # Check if we're in development mode
     is_development = os.getenv('FLASK_ENV') == 'development' or app.debug
-    
-    # Only add CORS headers if they don't already exist
-    if 'Access-Control-Allow-Origin' not in response.headers:
+
+    origin = request.headers.get('Origin')
+    allowed_origins = [
+        o.strip() for o in os.getenv(
+            'ALLOWED_ORIGINS',
+            'http://localhost:3000,https://sendlume.netlify.app,https://sendlume.vercel.app,https://sendlume.com,https://www.sendlume.com'
+        ).split(',') if o.strip()
+    ]
+
+    if origin:
         if is_development:
-            # In development, allow all origins
-            origin = request.headers.get('Origin')
-            if origin:
-                response.headers['Access-Control-Allow-Origin'] = origin
+            # Echo the requesting origin in dev
+            response.headers['Access-Control-Allow-Origin'] = origin
             print(f"🔧 DEV MODE: Allowing origin: {origin}")
         else:
-            # In production, use allowed origins
-            allowed_origins = os.getenv('ALLOWED_ORIGINS', 'http://localhost:3000,https://sendlume.netlify.app,https://sendlume.vercel.app,https://sendlume.com,https://www.sendlume.com').split(',')
-            origin = request.headers.get('Origin')
-            
             if origin in allowed_origins:
                 response.headers['Access-Control-Allow-Origin'] = origin
                 print(f"🔧 PROD MODE: Allowing origin: {origin}")
             else:
-                print(f"🔧 PROD MODE: Blocking origin: {origin}")
-    
-    # Only add other CORS headers if they don't exist
-    if 'Access-Control-Allow-Headers' not in response.headers:
-        response.headers['Access-Control-Allow-Headers'] = 'Content-Type,Authorization,x-user-id'
-    if 'Access-Control-Allow-Methods' not in response.headers:
-        response.headers['Access-Control-Allow-Methods'] = 'GET,POST,PUT,DELETE,OPTIONS'
-    if 'Access-Control-Allow-Credentials' not in response.headers:
-        response.headers['Access-Control-Allow-Credentials'] = 'true'
-    
+                print(f"🚫 PROD MODE: Blocking origin: {origin}")
+
+        # Always include these when we saw an Origin header
+        response.headers.setdefault('Access-Control-Allow-Headers', 'Content-Type,Authorization,x-user-id')
+        response.headers.setdefault('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')
+        response.headers.setdefault('Access-Control-Allow-Credentials', 'true')
+        # Improve caching behavior for CORS
+        vary = response.headers.get('Vary')
+        response.headers['Vary'] = f"{vary}, Origin" if vary else 'Origin'
+
     # Debug logging for CORS requests
     if request.method == 'OPTIONS':
         print(f"🔧 CORS Preflight: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
     else:
         print(f"🌐 CORS Request: {request.method} {request.path} from {request.headers.get('Origin', 'Unknown')}")
-    
+
     return response
 
 # Preflight handler removed - now handled in each endpoint
