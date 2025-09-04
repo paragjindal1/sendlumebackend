@@ -63,3 +63,40 @@ export const getEmails = async (req, res) => {
     res.status(500).json({ message: "Server error while fetching emails." });
   }
 };
+
+export const deleteEmails = async (req, res) => {
+  const userId = req.user._id;
+  const { ids } = req.body;
+
+  if (!ids || !Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ message: "IDs array is required for deletion." });
+  }
+
+  try {
+    // Find the user's email list
+    const userList = await UserEmailList.findOne({ userId });
+
+    if (!userList) {
+      return res.status(404).json({ message: "No email list found for this user." });
+    }
+
+    // Filter out the emails whose _id is in the ids array
+    const beforeCount = userList.emails.length;
+    userList.emails = userList.emails.filter(
+      (e) => !ids.includes(e._id.toString())
+    );
+
+    await userList.save();
+
+    const deletedCount = beforeCount - userList.emails.length;
+
+    res.status(200).json({
+      message: `${deletedCount} email(s) deleted successfully.`,
+      totalInList: userList.emails.length,
+      emails: userList.emails,
+    });
+  } catch (err) {
+    console.error("Error deleting emails:", err);
+    res.status(500).json({ message: "Server error while deleting emails." });
+  }
+};

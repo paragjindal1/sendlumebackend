@@ -57,6 +57,9 @@ app.use(
   })
 );
 
+app.get("/keepAlive", (req, res) => {
+  res.status(200).json(null);
+});
 // Debug route to check environment variables
 app.get("/debug/env", (req, res) => {
   res.json({
