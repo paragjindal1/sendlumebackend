@@ -80,7 +80,7 @@ app.secret_key = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-for-produc
 
 # Initialize CORS with specific configuration
 CORS(app, 
-     origins=['https://sendlume.com', 'https://www.sendlume.com', 'https://sendlume.vercel.app', 'https://sendlume.netlify.app', 'http://localhost:3000'],
+     origins=['https://sendlume.com', 'https://www.sendlume.com', 'http://localhost:3000', 'https://sendlumebackend.onrender.com'],
      methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
      allow_headers=['Content-Type', 'Authorization', 'x-user-id'],
      supports_credentials=True,
@@ -160,7 +160,7 @@ def handle_preflight():
 from dotenv import load_dotenv
 load_dotenv()  # Load .env file automatically
 
-NODE_API_BASE = os.getenv("NODE_API_BASE", "sendlumebackend.vercel.app
+NODE_API_BASE = os.getenv("NODE_API_BASE", "https://sendlumebackend.onrender.com")
 NODE_API_KEY = os.getenv("NODE_API_KEY", "")  # same as Node SERVICE_API_KEY
 
 print(f"🔧 Python startup: NODE_API_BASE={NODE_API_BASE}")
