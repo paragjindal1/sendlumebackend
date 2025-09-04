@@ -5,6 +5,7 @@ import asyncio
 from typing import Dict, List, Any, Optional
 from datetime import datetime
 from flask import Flask, request, jsonify, render_template, redirect, url_for, flash, session
+from flask_cors import CORS
 import requests
 from composio import Composio
 # Routes moved to routes.py - will be imported in main()
@@ -76,6 +77,15 @@ genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 # Initialize Flask app
 app = Flask(__name__)
 app.secret_key = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-for-production')
+
+# Initialize CORS with specific configuration
+CORS(app, 
+     origins=['https://sendlume.com', 'https://www.sendlume.com', 'https://sendlume.vercel.app', 'https://sendlume.netlify.app', 'http://localhost:3000'],
+     methods=['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+     allow_headers=['Content-Type', 'Authorization', 'x-user-id'],
+     supports_credentials=True,
+     max_age=86400  # Cache preflight for 24 hours
+)
 
 # Add CORS support for frontend integration
 @app.after_request
