@@ -160,7 +160,7 @@ def handle_preflight():
 from dotenv import load_dotenv
 load_dotenv()  # Load .env file automatically
 
-NODE_API_BASE = os.getenv("NODE_API_BASE", "https://sendlume-backend.vercel.app")
+NODE_API_BASE = os.getenv("NODE_API_BASE", "sendlumebackend.vercel.app
 NODE_API_KEY = os.getenv("NODE_API_KEY", "")  # same as Node SERVICE_API_KEY
 
 print(f"🔧 Python startup: NODE_API_BASE={NODE_API_BASE}")
