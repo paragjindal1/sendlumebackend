@@ -75,7 +75,7 @@ genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
 
 # Initialize Flask app
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-change-in-production'
+app.secret_key = os.getenv('FLASK_SECRET_KEY', 'dev-secret-key-change-for-production')
 
 # Add CORS support for frontend integration
 @app.after_request
@@ -119,7 +119,31 @@ def after_request(response):
 
     return response
 
-# Preflight handler removed - now handled in each endpoint
+# Add a catch-all OPTIONS handler for CORS preflight requests
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        response = jsonify({'status': 'ok'})
+        origin = request.headers.get('Origin')
+        
+        if origin:
+            # Check if origin is allowed
+            is_development = os.getenv('FLASK_ENV') == 'development' or app.debug
+            allowed_origins = [
+                o.strip() for o in os.getenv(
+                    'ALLOWED_ORIGINS',
+                    'http://localhost:3000,https://sendlume.netlify.app,https://sendlume.vercel.app,https://sendlume.com,https://www.sendlume.com'
+                ).split(',') if o.strip()
+            ]
+            
+            if is_development or origin in allowed_origins:
+                response.headers['Access-Control-Allow-Origin'] = origin
+                response.headers['Access-Control-Allow-Headers'] = 'Content-Type,Authorization,x-user-id'
+                response.headers['Access-Control-Allow-Methods'] = 'GET,POST,PUT,DELETE,OPTIONS'
+                response.headers['Access-Control-Allow-Credentials'] = 'true'
+                response.headers['Access-Control-Max-Age'] = '86400'  # Cache preflight for 24 hours
+                
+        return response
 
 # External Node API configuration (for analysis storage and email)
 # Load from .env file (standard practice)
@@ -3288,6 +3312,35 @@ def extract_content_from_page_properties(page):
     except Exception as e:
         return f"Error extracting properties: {str(e)}"
 
+# Add a simple test endpoint to verify deployment
+@app.route('/', methods=['GET'])
+def health():
+    """Simple health check endpoint"""
+    return jsonify({
+        'status': 'healthy',
+        'service': 'sendlume-python-backend',
+        'timestamp': datetime.now().isoformat(),
+        'message': 'Python Flask app is running successfully on Vercel!'
+    })
+
+@app.route('/test', methods=['GET'])
+def test():
+    """Test endpoint"""
+    return jsonify({
+        'status': 'success',
+        'message': 'Test endpoint working',
+        'cors_enabled': True,
+        'timestamp': datetime.now().isoformat()
+    })
+
+# Import and register routes from routes.py
+try:
+    from routes import api_bp
+    app.register_blueprint(api_bp)
+    print("   ✅ Routes imported successfully from routes.py")
+except ImportError as e:
+    print(f"   ⚠️ Warning: Could not import routes: {e}")
+
 def main():
     """Main function to run the SaaS application"""
     
@@ -3300,14 +3353,6 @@ def main():
         print(f"   ✅ Notion: Configured ({notion_id})")
     else:
         print("   ⚠️ Notion: Not configured")
-    
-    # Import and register routes from routes.py
-    try:
-        from routes import api_bp
-        app.register_blueprint(api_bp)
-        print("   ✅ Routes imported successfully from routes.py")
-    except ImportError as e:
-        print(f"   ⚠️ Warning: Could not import routes: {e}")
     
     # Run Flask app
     app.run(debug=True, host='0.0.0.0', port=5000)
