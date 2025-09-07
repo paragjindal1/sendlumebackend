@@ -2,6 +2,9 @@ import { AnalysisUser } from "../models/analysisUserModel.js";
 import { sendGenericEmail } from "../lib/email.js";
 import { EmailSendLog } from "../models/emailSendLogModel.js";
 import axios from "axios"; // retained but no longer used for email sending
+import { parse } from "csv-parse/sync";
+import { UserEmailList } from "../models/emailListModel.js";
+
 
 // 1. Analyze user profile (Partial update safe)
 export const analyzeUserProfile = async (req, res) => {
@@ -22,11 +25,14 @@ export const analyzeUserProfile = async (req, res) => {
         greeting_preferences: "Hi",
         closing_preferences: "Best regards",
         confidence_level: "High",
-        content_sources_analyzed: ["Notion Pages", "PDF"]
-      }
+        content_sources_analyzed: ["Notion Pages", "PDF"],
+      },
     };
 
-    const existingCache = await AnalysisUser.findOne({ user_id, cache_type: "context_meta" });
+    const existingCache = await AnalysisUser.findOne({
+      user_id,
+      cache_type: "context_meta",
+    });
 
     let updatedData = { analysis };
     if (existingCache?.data) {
@@ -40,7 +46,7 @@ export const analyzeUserProfile = async (req, res) => {
         cache_type: "context_meta",
         data: updatedData,
         created_at: new Date(),
-        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
+        expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
       },
       { new: true, upsert: true }
     );
@@ -56,9 +62,13 @@ export const analyzeUserProfile = async (req, res) => {
 export const getUserProfile = async (req, res) => {
   try {
     const user_id = String(req.user._id);
-    const cache = await AnalysisUser.findOne({ user_id, cache_type: "context_meta" });
+    const cache = await AnalysisUser.findOne({
+      user_id,
+      cache_type: "context_meta",
+    });
 
-    if (!cache) return res.status(404).json({ message: "No cached profile found" });
+    if (!cache)
+      return res.status(404).json({ message: "No cached profile found" });
 
     res.json(cache);
   } catch (error) {
@@ -71,9 +81,19 @@ export const getUserProfile = async (req, res) => {
 export const composeEmail = async (req, res) => {
   try {
     const user_id = String(req.user._id);
-    const { prompt, recipient_email, subject, pdf_content, email_template_context, notion_content } = req.body;
+    const {
+      prompt,
+      recipient_email,
+      subject,
+      pdf_content,
+      email_template_context,
+      notion_content,
+    } = req.body;
 
-    const cache = await AnalysisUser.findOne({ user_id, cache_type: "context_meta" });
+    const cache = await AnalysisUser.findOne({
+      user_id,
+      cache_type: "context_meta",
+    });
 
     // TODO: Replace with AI-powered generation
     const generated_email = {
@@ -82,8 +102,8 @@ export const composeEmail = async (req, res) => {
       html_body: `<p>Hi there,</p><p>This is a personalized email based on your prompt: "${prompt}".</p><p>Thanks!</p>`,
       metadata: {
         generated_at: new Date(),
-        personalization_used: !!cache
-      }
+        personalization_used: !!cache,
+      },
     };
 
     res.json({ generated_email });
@@ -99,7 +119,8 @@ export const sendEmail = async (req, res) => {
     const userId = req.user._id;
     const { recipient_email, subject, body, html_body } = req.body;
 
-    if (!recipient_email) return res.status(400).json({ message: "recipient_email is required" });
+    if (!recipient_email)
+      return res.status(400).json({ message: "recipient_email is required" });
 
     // Always send via Nodemailer
     const info = await sendGenericEmail({
@@ -120,7 +141,12 @@ export const sendEmail = async (req, res) => {
       status: "sent",
     });
 
-    res.json({ status: "Email sent", provider: "nodemailer", recipient: recipient_email, messageId: info.messageId });
+    res.json({
+      status: "Email sent",
+      provider: "nodemailer",
+      recipient: recipient_email,
+      messageId: info.messageId,
+    });
   } catch (error) {
     console.error("Error sending email:", error);
     try {
@@ -143,12 +169,58 @@ export const sendEmail = async (req, res) => {
 // 5. Send batch emails
 export const sendBatchEmails = async (req, res) => {
   try {
-    const { csv_data, prompt, subject, batch_size } = req.body;
-    // TODO: Parse CSV, loop send in batches    
-    res.json({ status: "Batch email send started", batch_size });
+    const userId = req.user._id;
+    const { groupName, prompt, subject = "testing", batch_size = 10} = req.body;
+     
+    const records = await UserEmailList.find({userId ,
+      // emails:{
+      //   group:groupName
+      // }
+    })
+
+  
+
+    const filteredRecord = records.flatMap((r1) =>{
+      const filter = r1.emails.filter(
+        (r) => r.group === groupName && r.status === "Subscribe"
+      );
+
+      return filter
+    })
+      
+
+    console.log(filteredRecord)
+
+     for (const record of filteredRecord) {
+
+      console.log(record)
+        
+         console.log(`sending mail ${record.email}`);
+         const sended = await sendGenericEmail({
+           to: record.email,
+           test: "this is testing",
+           subject,
+           html: ` <tr>
+            <td style="background:#f9f9f9; padding:20px; text-align:center; font-size:13px; color:#666; border-top:1px solid #eaeaea;">
+              <p>© 2025 SendLume. All rights reserved.</p>
+              <p>
+                If you no longer wish to receive these emails,  
+                <a href=${"https://sendlume.com/dashboard/6892494a244072b0c7978017/contacts"} style="color:#22BC66; text-decoration:none;">unsubscribe here</a>.
+              </p>
+            </td>
+          </tr>
+        </table>`,
+         });
+
+         console.log("sended to ", sended);
+       
+      }
+
+     console.log(records);
+    return res.json({ status: "Batch email send started", batch_size,filteredRecord});
   } catch (error) {
     console.error("Error in batch send:", error);
-    res.status(500).json({ message: "Server error" });
+    //res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -157,16 +229,20 @@ export const getContextAnalysis = async (req, res) => {
   try {
     const user_id = String(req.user._id);
     console.log("🔍 getContextAnalysis for user_id:", user_id);
-    let cache = await AnalysisUser.findOne({ user_id, cache_type: "context_meta" }).sort({ created_at: -1 });
+    let cache = await AnalysisUser.findOne({
+      user_id,
+      cache_type: "context_meta",
+    }).sort({ created_at: -1 });
     if (!cache) {
       // Fallback: get the latest any-type cache for visibility
       cache = await AnalysisUser.findOne({ user_id }).sort({ created_at: -1 });
     }
 
-    if (!cache) return res.status(404).json({ message: "No context analysis found" });
+    if (!cache)
+      return res.status(404).json({ message: "No context analysis found" });
 
     console.log("📊 Found cache:", JSON.stringify(cache, null, 2));
-    
+
     // Return the analysis data directly
     if (cache.data && cache.data.analysis) {
       res.json(cache.data.analysis);
@@ -215,12 +291,15 @@ export const saveExternalAnalysis = async (req, res) => {
     console.log("  analysis:", JSON.stringify(analysis, null, 2));
     console.log("  cache_type:", cache_type);
 
-    if (!analysis) return res.status(400).json({ message: "analysis object is required" });
+    if (!analysis)
+      return res.status(400).json({ message: "analysis object is required" });
 
-    const expiresAt = ttlDays ? new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000) : null;
+    const expiresAt = ttlDays
+      ? new Date(Date.now() + ttlDays * 24 * 60 * 60 * 1000)
+      : null;
 
     console.log("📝 Attempting to save to MongoDB...");
-    
+
     const cache = await AnalysisUser.findOneAndUpdate(
       { user_id, cache_type },
       {
@@ -232,14 +311,26 @@ export const saveExternalAnalysis = async (req, res) => {
           expires_at: expiresAt,
         },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+      {
+        new: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+        runValidators: true,
+      }
     );
 
     if (!cache) {
-      console.error("❌ Upsert returned null. This indicates a filter mismatch or write failure.");
+      console.error(
+        "❌ Upsert returned null. This indicates a filter mismatch or write failure."
+      );
     } else {
       console.log("✅ MongoDB save successful:", cache?._id || cache);
-      console.log("📊 Document saved with user_id:", user_id, "cache_type:", cache_type);
+      console.log(
+        "📊 Document saved with user_id:",
+        user_id,
+        "cache_type:",
+        cache_type
+      );
     }
 
     res.json({ message: "Analysis saved", cache });
