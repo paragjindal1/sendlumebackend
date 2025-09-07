@@ -19,6 +19,7 @@ export const sendGenericEmail = async ({ to, subject, text, html }) => {
   return transporter.sendMail({ from, to, subject, text, html });
 };
 
+
 export const SendOtpEmail = async (recipientEmail, otpCode) => {
   try {
     const emailHTML = `

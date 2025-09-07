@@ -1,4 +1,102 @@
 import { UserEmailList } from "../models/emailListModel.js";
+import { parse } from "csv-parse/sync";
+
+
+export const addEmailByCsv = async (req,res)=>{
+  try {
+    const userId =req.user._id;
+  
+    const {csv_data,groupName}= req.body;
+  
+    let records = parse(csv_data, {
+         columns: true, // Use header row
+         skip_empty_lines: true,
+         relax_column_count: true, // allow column inconsistency
+       });
+
+       console.log(records)
+  
+       const requiredColumns = [
+         "firstName",
+         "email",
+         "phoneNumber",
+         "status",
+         "date_of_added",
+         "group",
+       ];
+  
+       let processedEmails = records.map((row) => {
+         const normalized = {};
+
+      
+
+         requiredColumns.forEach((col) => {
+           let value = row[col] ? row[col].trim() : "";
+
+           if (col === "group") {
+             value = groupName;
+           }
+           if (col === "status") {
+             if (value.toLowerCase() === "yes") value = "Subscribe";
+             else if (value.toLowerCase() === "Subscribe") value = "Subscribe";
+             else if (value.toLowerCase() === "no") value = "Unsubscribe";
+             else if (value.toLowerCase() === "unsubscribe")
+               value = "Unsubscribe";
+             else value = "Subscribe"; // empty or junk → subscribe
+           }
+
+           normalized[col] = value;
+
+         }
+        
+        )
+        
+        return normalized;
+       });
+
+       console.log(processedEmails)
+  
+        if (!processedEmails) {
+          return res
+            .status(400)
+            .json({ message: "problem occur to process csv" });
+        }
+  
+        let userList = await UserEmailList.findOne({ userId });
+  
+        if (!userList) {
+          userList = new UserEmailList({ userId, emails: processedEmails });
+        } else {
+          const existingEmails = new Set(userList.emails.map((e) => e.email));
+          const newEmails = processedEmails.filter(
+            (e) => !existingEmails.has(e.email)
+          );
+  
+          if (newEmails.length === 0) {
+            return res.status(200).json({ message: "No new emails to add." });
+          }
+  
+          userList.emails.push(...newEmails);
+        }
+  
+        await userList.save();
+  
+        res.status(200).json({
+          message: "Emails added successfully.",
+          totalInList: userList.emails.length,
+          emails: userList.emails,
+        });
+  } catch (error) {
+    console.error("Error adding emails:", error);
+    res.status(500).json({ message: "Server error while adding emails." });
+    
+  }
+
+
+
+
+}
+
 
 export const addEmails = async (req, res) => {
   const userId = req.user._id;
@@ -7,6 +105,8 @@ export const addEmails = async (req, res) => {
   if (!emails || !Array.isArray(emails) || emails.length === 0) {
     return res.status(400).json({ message: "Emails array is required." });
   }
+
+ 
 
   try {
     const processedEmails = emails.map((e) => ({
